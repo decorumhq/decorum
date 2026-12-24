@@ -1,0 +1,5 @@
+{
+  "$schema": "https://decorumhq.com/schema/decorum.json",
+  "name": "{name}",
+  "agent": "agent.ts"
+}

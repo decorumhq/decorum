@@ -1,0 +1,36 @@
+name: Bug report
+description: An agent does the wrong thing, or you get an error.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If one of the [guarantees](https://github.com/decorumhq/decorum/blob/main/docs/guarantees.md) is broken, please report it privately: [Security](https://github.com/decorumhq/decorum/security).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: After the user corrected the day, the agent asked for the time twice.
+    validations:
+      required: true
+  - type: textarea
+    id: agent
+    attributes:
+      label: The agent
+      description: The smallest agent that shows the problem.
+      render: ts
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: The log
+      description: "With `JSON.stringify(talk.log)`, we can replay the conversation exactly. Remove personal data first. A transcript helps too."
+      render: json
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: decorum-ai 0.1.0, Node 24.11, gemini-3.6-flash
+    validations:
+      required: true

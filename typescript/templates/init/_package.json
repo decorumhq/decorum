@@ -1,0 +1,26 @@
+{
+  "name": "{name}",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "decorum-ai dev",
+    "chat": "decorum-ai chat",
+    "check": "tsc && decorum-ai check",
+    "test": "node --test",
+    "evals": "decorum-ai evals",
+    "start": "node --env-file-if-exists=.env server.ts",
+    "deploy": "decorum-ai deploy"
+  },
+  "dependencies": {
+    "decorum-ai": "{decorum-ai}"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "{@anthropic-ai/sdk}",
+    "@types/node": "{@types/node}",
+    "openai": "{openai}",
+    "typescript": "{typescript}"
+  }
+}

@@ -1,0 +1,175 @@
+/* The colors of decorumhq.com, in light and dark mode. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#fafbf5, #062821);
+  --card: light-dark(#ffffff, #0d372f);
+  --wash: light-dark(#ebf1e8, #0a3029);
+  --ink: light-dark(#103e32, #f5fae9);
+  --sub: light-dark(#365449, #c1d8c9);
+  --edge: light-dark(#103e3230, #d5ffe033);
+  --engine: light-dark(#d3e4d0, #1c5145);
+  --person: light-dark(#103e32, #ceefaa);
+  --on-person: light-dark(#ffffff, #082f26);
+  --accent: light-dark(#1f6a57, #67e7d4);
+  --main: light-dark(#103e32, #c9efab);
+  --on-main: light-dark(#ffffff, #082f26);
+  --warn: light-dark(#8c3b12, #ffc08f);
+  --focus: light-dark(#b95a18, #e88a3b);
+  --serif: Newsreader, Georgia, "Times New Roman", serif;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+body {
+  margin: 0; height: 100dvh; color: var(--ink); background: var(--ground);
+  display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(20rem, 27rem);
+}
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+h2 { font: 500 1.25rem/1.25 var(--serif); letter-spacing: -.01em; }
+.quiet, small { color: var(--sub); }
+small { font-size: .8125rem; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button, select {
+  min-height: 2.25rem; padding: .25rem .9rem; border: 1px solid var(--edge); border-radius: 2rem; background: transparent; cursor: pointer;
+}
+button:hover:enabled, select:hover { border-color: currentColor; }
+button:disabled { opacity: .45; cursor: default; }
+button.main { background: var(--main); border-color: transparent; color: var(--on-main); }
+input, textarea, .setting select {
+  width: 100%; padding: .5rem .75rem; border: 1px solid var(--edge); border-radius: .625rem; background: var(--card);
+}
+::placeholder { color: var(--sub); opacity: .8; }
+svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The bar at the top. */
+
+.top {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem 1.25rem; padding: .7rem 1.5rem; border-bottom: 1px solid var(--edge);
+}
+.brand { display: flex; align-items: center; gap: .5rem; font: 500 1.375rem/1 var(--serif); letter-spacing: -.02em; }
+.who { display: flex; align-items: center; gap: .75rem; min-width: 0; margin-right: auto; padding-left: 1.25rem; border-left: 1px solid var(--edge); }
+.who h1 { font-size: 1rem; font-weight: 600; }
+.who h1, .who p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who p { font-size: .875rem; }
+.tools { display: flex; gap: .5rem; }
+.tools button { display: flex; align-items: center; gap: .45rem; font-size: .9375rem; }
+.tabs { display: none; }
+
+/* The conversation. */
+
+#talk { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+#scroll { overflow-y: auto; padding: 2rem 1.5rem 1rem; scrollbar-gutter: stable; }
+#scroll:focus-visible, #engine:focus-visible { outline-offset: -3px; }
+#runs { max-width: 44rem; margin: 0 auto; }
+.run { display: flex; flex-direction: column; align-items: flex-start; gap: .625rem; }
+.run.past { opacity: .87; padding-bottom: 1.5rem; }
+
+.turn { position: relative; max-width: min(34rem, 88%); padding: .625rem .95rem; border-radius: 1.125rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.agent { border-bottom-left-radius: .3rem; }
+.agent.engine { background: var(--engine); }
+.agent.model { background: var(--card); border: 1px solid var(--edge); }
+.unheard { color: var(--sub); opacity: .85; }
+.turn small { display: block; }
+.person { align-self: flex-end; background: var(--person); color: var(--on-person); border-bottom-right-radius: .3rem; }
+.person.pressed { border-radius: 2rem; padding-inline: 1.25rem; }
+.waited { position: absolute; left: calc(100% + .625rem); bottom: .5rem; color: var(--sub); font-size: .8125rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.answers { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.answers button { min-width: 5rem; }
+.answers .quiet { font-size: .875rem; margin-left: .25rem; }
+
+.note { align-self: stretch; color: var(--sub); }
+.before { max-width: min(34rem, 88%); padding-left: .95rem; border-left: 2px solid var(--edge); color: var(--sub); font-size: .9375rem; }
+.changed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: 1rem 0; border-top: 1px solid var(--edge); }
+.setting, .failed { display: grid; gap: .875rem; padding: 1.5rem; border: 1px solid var(--edge); border-radius: 1rem; background: var(--card); color: var(--ink); }
+.setting p { color: var(--sub); }
+.setting :is(input, select), .given input { display: block; margin-top: .25rem; }
+.setting select { border-radius: .625rem; }
+.setting button { justify-self: start; }
+.failed { border-color: var(--warn); }
+.failed h2 { color: var(--warn); }
+.failed p, .failed li { overflow-wrap: anywhere; white-space: pre-wrap; }
+.failed ul { padding-left: 1.25rem; }
+
+/* `scrollbar-gutter` keeps this as wide as the conversation above, which has room for a scroll bar. */
+.foot { overflow: hidden; scrollbar-gutter: stable; padding: .25rem 1.5rem 1rem; }
+.foot > * { max-width: 44rem; margin: 0 auto; }
+#form { display: flex; align-items: flex-end; gap: .5rem; padding: .375rem; border: 1px solid var(--edge); border-radius: 1.5rem; background: var(--card); }
+#form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#text { min-height: 2.25rem; max-height: 10rem; padding: .3rem .75rem; border: 0; background: none; resize: none; outline: none; }
+#heard { padding: 0 .95rem .5rem; font-style: italic; }
+.legend { padding: .625rem .95rem 0; font-size: .8125rem; }
+.swatch { display: inline-block; width: .75rem; height: .75rem; margin: 0 .25rem -.08rem .75rem; border-radius: .25rem; border: 1px solid var(--edge); }
+.swatch:first-child { margin-left: 0; }
+.swatch.engine { background: var(--engine); }
+.swatch.model { background: var(--card); }
+
+/* The engine panel. */
+
+#engine { overflow-y: auto; padding: 1.75rem 1.5rem 2.5rem; border-left: 1px solid var(--edge); background: var(--wash); font-size: .9375rem; }
+#engine section + section { margin-top: 1.75rem; }
+#engine h2 { margin-bottom: .625rem; }
+.open, .running { padding: .75rem .95rem; border-radius: .75rem; background: var(--card); border: 1px solid var(--edge); }
+.open { border-left: 3px solid var(--accent); }
+.open p { color: var(--sub); }
+.running b::before { content: ""; display: inline-block; width: .55rem; height: .55rem; margin-right: .5rem; border-radius: 50%; background: var(--accent); animation: beat 1.2s ease-in-out infinite; }
+#next [data-list] { display: grid; gap: .75rem; }
+.goal h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; font-size: 1rem; font-weight: 600; }
+.goal h3 small { font-weight: 400; white-space: nowrap; }
+.goal ol { padding: 0; list-style: none; }
+.goal li { position: relative; padding: .2rem 0 .2rem 1.4rem; color: var(--sub); }
+.goal li::before { content: ""; position: absolute; left: .2rem; top: .7rem; width: .45rem; height: .45rem; border: 1.5px solid currentColor; border-radius: 50%; }
+.goal li:not(:last-child)::after { content: ""; position: absolute; left: .4rem; top: 1.35rem; bottom: -.55rem; border-left: 1.5px solid var(--edge); }
+.goal li:first-child { color: var(--ink); font-weight: 600; }
+.goal li:first-child::before { background: var(--accent); border-color: var(--accent); }
+
+.fact { display: grid; grid-template-columns: minmax(6.5rem, 34%) 1fr; gap: .25rem .75rem; padding: .5rem 0; border-top: 1px solid var(--edge); }
+.fact:last-child { border-bottom: 1px solid var(--edge); }
+.fact dt { position: relative; padding-left: 1.15rem; font-weight: 600; overflow-wrap: anywhere; }
+.fact dt::before { content: ""; position: absolute; left: .1rem; top: .48rem; width: .5rem; height: .5rem; border: 1.5px solid var(--accent); border-radius: 50%; }
+.fact.full dt::before { background: var(--accent); }
+.fact.empty { color: var(--sub); }
+.fact.empty dt { font-weight: 500; }
+.fact.empty dt::before { border-color: var(--sub); opacity: .7; }
+.fact.wrong dt::before { border-color: var(--warn); background: var(--warn); }
+.fact.plain dt { padding-left: 0; font-weight: 500; }
+.fact.plain dt::before { content: none; }
+.fact dd { overflow-wrap: anywhere; }
+.fact dd small { display: block; }
+.fact.fresh { animation: fresh 1.6s ease-out; }
+
+.given { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: .5rem; padding-top: .75rem; }
+#problems h2 { color: var(--warn); }
+#problems ul { padding-left: 1.15rem; display: grid; gap: .375rem; overflow-wrap: anywhere; }
+.buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+dialog { width: min(46rem, calc(100vw - 2rem)); padding: 1.75rem; border: 1px solid var(--edge); border-radius: 1rem; color: var(--ink); background: var(--ground); }
+dialog[open] { display: grid; gap: .875rem; }
+dialog::backdrop { background: #04211ab0; }
+dialog p { color: var(--sub); max-width: 38rem; }
+#draft-text { height: min(26rem, 50dvh); font: .8125rem/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; resize: vertical; }
+
+@keyframes beat { 50% { opacity: .25; } }
+@keyframes fresh { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } }
+@media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; } }
+
+/* On a small screen, only one side is shown at a time. */
+@media (max-width: 56rem) {
+  body { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .top { flex-wrap: wrap; padding: .625rem 1rem 0; }
+  .who { order: 3; flex: 1 0 100%; padding: 0; border: 0; }
+  .brand { margin-right: auto; }
+  .tools button { min-width: 2.5rem; padding: .25rem .75rem; }
+  .tabs { order: 4; display: flex; gap: 1.5rem; width: 100%; }
+  .tabs button { padding: .375rem 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--sub); }
+  .tabs button[aria-pressed="true"] { color: var(--ink); border-color: var(--accent); font-weight: 600; }
+  body[data-tab="talk"] #engine, body[data-tab="engine"] #talk { display: none; }
+  #engine { border: 0; padding: 1.25rem 1rem 2rem; }
+  #scroll { padding: 1.25rem 1rem .5rem; }
+  .foot { padding: .25rem 1rem .75rem; }
+  .waited { position: static; display: block; margin-top: .25rem; }
+}

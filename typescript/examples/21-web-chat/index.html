@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+    <title>Harbor Street Bikes</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-8 -8 16 16'><circle r='6' fill='none' stroke='%230e3b39' stroke-width='3'/></svg>">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="page.ts"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Harbor Street Bikes</h1>
+      <p>Tell Robin what's wrong with your bike, and pick a time to bring it in.</p>
+      <small>This shop isn't real. It's a demo of a chat built with Decorum.</small>
+      <!-- This wheel turns while an answer is being prepared. -->
+      <svg class="wheel" viewBox="-50 -50 100 100" aria-hidden="true">
+        <circle class="tire" r="46" />
+        <circle class="rim" r="41" />
+        <path id="cross" d="M0-41V41M-41 0H41" />
+        <use href="#cross" transform="rotate(15)" />
+        <use href="#cross" transform="rotate(30)" />
+        <use href="#cross" transform="rotate(45)" />
+        <use href="#cross" transform="rotate(60)" />
+        <use href="#cross" transform="rotate(75)" />
+        <circle class="hub" r="3.5" />
+        <path class="reflector" d="M-3-34H3" transform="rotate(7.5)" />
+      </svg>
+    </header>
+    <main>
+      <div class="scroll"><div id="messages" role="log" aria-label="Chat with Robin"></div></div>
+      <p id="status" role="status"></p>
+      <div id="answers"></div>
+      <form>
+        <input name="text" aria-label="Your message" placeholder="Write to Robin" maxlength="4000" autocomplete="off" enterkeyhint="send">
+        <button>Send</button>
+      </form>
+    </main>
+  </body>
+</html>
