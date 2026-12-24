@@ -1,0 +1,12 @@
+# Copy this file to .env and fill in one of these keys. If you set more than one, the first one in this list is used.
+ANTHROPIC_API_KEY=
+GEMINI_API_KEY=
+OPENAI_API_KEY=
+
+# Use these to choose another model, and a small one that only reads whether a reply is a yes.
+# DECORUM_MODEL=gemini-3.6-flash
+# DECORUM_READER=gemini-3.5-flash-lite
+
+# For Decorum Cloud. `npm run deploy` needs the API key and `npm start` needs the signing secret. Both are in your project at https://app.decorumhq.com.
+# DECORUM_API_KEY=
+# DECORUM_SIGNING_SECRET=

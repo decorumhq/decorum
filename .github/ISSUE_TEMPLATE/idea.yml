@@ -1,0 +1,20 @@
+name: Feature request
+description: Something you'd like to build that is hard or impossible today.
+labels: [idea]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What do you want your agent to do?
+      description: Write down the conversation you have in mind, line by line. That helps us more than a description of the feature.
+      placeholder: |
+        User: Can you hold that table for an hour? I have to ask my wife.
+        Agent: …
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What have you tried so far?
+    validations:
+      required: true

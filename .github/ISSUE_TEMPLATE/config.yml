@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://decorumhq.com/docs
+    about: How to build, test and run an agent.
+  - name: Report a vulnerability
+    url: https://github.com/decorumhq/decorum/security
+    about: Please report it privately. This includes anything that the guarantees rule out.
+  - name: Decorum Cloud
+    url: https://decorumhq.com/contact
+    about: Questions about hosting, accounts and invoices.

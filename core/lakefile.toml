@@ -1,0 +1,34 @@
+name = "decorum"
+version = "0.1.0"
+defaultTargets = ["Decorum", "Proofs", "render", "traces", "again"]
+
+# The agent core.
+[[lean_lib]]
+name = "Decorum"
+
+# Renders the Lean definitions as source code in other languages.
+[[lean_lib]]
+name = "Render"
+globs = ["Render.+"]
+
+# Conversations and the states that the core reaches in them, as JSON, for the test suite of every language.
+[[lean_lib]]
+name = "Conformance"
+globs = ["Conformance.+"]
+
+# The guarantees, and a check that they only use Lean's standard axioms.
+[[lean_lib]]
+name = "Proofs"
+
+[[lean_exe]]
+name = "render"
+root = "Main"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "traces"
+root = "Conformance.Traces"
+
+[[lean_exe]]
+name = "again"
+root = "Conformance.Again"

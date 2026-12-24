@@ -1,0 +1,38 @@
+# Publishes a version: push a tag like v0.2.0. package.json and CHANGELOG.md have to have the same version.
+# npm trusts this workflow by name, so we don't need to store a token: https://docs.npmjs.com/trusted-publishers
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: write # for the release on GitHub
+      id-token: write # for npm, which signs the provenance of the package
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: The tag, package.json and the changelog agree
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+      - run: npm ci
+        working-directory: typescript
+      - run: npm publish --access public
+        working-directory: typescript
+      - run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}

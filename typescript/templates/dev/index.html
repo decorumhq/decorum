@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Decorum</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body data-tab="talk">
+  <header class="top">
+    <p class="brand"><img src="/logo.svg" alt="" width="20" height="23">decorum</p>
+    <div class="who">
+      <h1 id="name"></h1>
+      <select id="agents" aria-label="Agent" hidden></select>
+      <p id="model" class="quiet"></p>
+    </div>
+    <div class="tools">
+      <button id="aloud" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a2 2 0 0 0-2 2V8a2 2 0 0 0 4 0V3.5a2 2 0 0 0-2-2ZM3.5 7.5V8a4.5 4.5 0 0 0 9 0v-.5M8 12.5v2"/></svg><span>Speak</span></button>
+      <button id="leave" type="button" title="Hang up like a caller would, and see what happens with the last thing you said" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 9.5c3-3.3 9-3.3 12 0l-1.5 2-2.5-1V9a7 7 0 0 0-4 0v1.5l-2.5 1L2 9.5Z"/></svg><span>Hang up</span></button>
+      <button id="again" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v3h3"/></svg><span>Start over</span></button>
+    </div>
+    <nav class="tabs" aria-label="View">
+      <button type="button" data-tab="talk" aria-pressed="true">Conversation</button>
+      <button type="button" data-tab="engine" aria-pressed="false">Engine</button>
+    </nav>
+  </header>
+
+  <main id="talk">
+    <div id="scroll" tabindex="0" role="region" aria-label="Conversation">
+      <div id="runs" role="log" aria-live="polite" aria-relevant="additions text"></div>
+    </div>
+    <div class="foot">
+      <p id="heard" class="quiet" aria-hidden="true" hidden></p>
+      <form id="form">
+        <label for="text" class="unseen">Your message</label>
+        <textarea id="text" rows="1" autocomplete="off" placeholder="Say something to the agent" disabled></textarea>
+        <button id="send" class="main" disabled>Send</button>
+      </form>
+      <p class="legend quiet"><span class="swatch engine"></span>Text from your file <span class="swatch model"></span>Written by the model</p>
+    </div>
+  </main>
+
+  <aside id="engine" aria-label="What the engine knows" tabindex="0">
+    <section id="next" aria-labelledby="next-title">
+      <h2 id="next-title">Next steps</h2>
+      <div data-list></div>
+    </section>
+    <section id="problems" hidden>
+      <h2>Problems</h2>
+      <ul data-list></ul>
+    </section>
+    <section id="known">
+      <h2>Known</h2>
+      <dl data-list></dl>
+    </section>
+    <section id="unknown">
+      <h2>Not known yet</h2>
+      <dl data-list></dl>
+    </section>
+    <section id="done">
+      <h2>Done</h2>
+      <dl data-list></dl>
+    </section>
+    <section id="application" hidden>
+      <h2>Your app</h2>
+      <p class="quiet">Set values that your app would provide. They take effect right away.</p>
+      <div data-list></div>
+    </section>
+    <section id="cost" hidden>
+      <h2>Time and tokens</h2>
+      <dl data-list></dl>
+    </section>
+    <section id="keep">
+      <h2>Save this conversation</h2>
+      <div class="buttons">
+        <button type="button" data-draft="test">As a test</button>
+        <button type="button" data-draft="eval">As an eval</button>
+        <button type="button" data-draft="log">Log for a bug report</button>
+      </div>
+    </section>
+  </aside>
+
+  <dialog id="draft" aria-labelledby="draft-title">
+    <h2 id="draft-title"></h2>
+    <p id="draft-about"></p>
+    <label for="draft-text" class="unseen">Text to copy</label>
+    <textarea id="draft-text" readonly spellcheck="false"></textarea>
+    <form method="dialog" class="buttons">
+      <button id="copy" type="button" class="main">Copy</button>
+      <button>Close</button>
+    </form>
+  </dialog>
+</body>
+</html>
