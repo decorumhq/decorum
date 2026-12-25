@@ -129,11 +129,11 @@ It comes with an agent, tests, evals, and what [Decorum Cloud](../reference/cli.
 
 ## Try the examples
 
-The repository has [more agents](../../typescript/examples), from one with ten lines to a small bank:
+The repository has [more agents](../../adapters/typescript/examples), from one with ten lines to a small bank:
 
 ```bash
 git clone https://github.com/decorumhq/decorum
-cd decorum/typescript
+cd decorum/adapters/typescript
 npm ci
 npm run chat -- table
 ```

@@ -54,7 +54,7 @@ ones.
 | `0.00001 can't be used as a limit. Use at most four decimals` | Round it, or use a smaller unit. |
 | `1000000000000 can't be used as a limit. Limits can go up to 900 billion` | Use a larger unit, such as dollars instead of cents. |
 | `tries of a must be at least 1`, `limit of a must be more than 0`, `pace.limit must be more than 0` | `tries` or `limit` is 0. |
-| `there are 6400 paths through the needs of your facts, and more than 5000 make every step too slow. …` | The message names the fact that causes most of them. Give it fewer needs that depend on the same facts, for example by putting an `either` behind a lookup. |
+| `book is the last of 101 facts in a row that each need the one before. At most 100 in a row are possible` | Remove needs that a fact doesn't use, or let one lookup do the work of several. |
 
 ### Languages
 

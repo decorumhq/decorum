@@ -30,9 +30,9 @@ jobs:
       - name: The tag, package.json and the changelog agree
         run: node scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
       - run: npm ci
-        working-directory: typescript
+        working-directory: adapters/typescript
       - run: npm publish --access public
-        working-directory: typescript
+        working-directory: adapters/typescript
       - run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
         env:
           GH_TOKEN: ${{ github.token }}

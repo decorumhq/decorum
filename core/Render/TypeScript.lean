@@ -1,494 +1,461 @@
-import Render.Ir
+import Render.Language
 
 /-!
-# IR to TypeScript
+# TypeScript
 
-Everything specific to TypeScript is in this file and in `typescript/src/prelude.ts`, which has the few
-operations that work differently in Lean than the obvious JavaScript operator.
+Values are plain JSON data: a union has a `kind`, an enumeration is a text, and `null` is `none`. So a state can be stored and
+compared without any conversion. `adapters/typescript/src/prelude.ts` has the operations that JavaScript doesn't have, and
+`adapters/typescript/src/place.ts` reads JSON.
 -/
 
 namespace Render.TypeScript
 open Lean (Name Format format)
 open Std.Format
 
-def reserved : List String :=
-  ["arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger",
-   "default", "delete", "do", "else", "enum", "eval", "export", "extends", "false", "finally",
-   "for", "function", "if", "implements", "import", "in", "instanceof", "interface", "let", "new",
-   "null", "package", "private", "protected", "public", "return", "static", "super", "switch",
-   "this", "throw", "true", "try", "typeof", "undefined", "var", "void", "while", "with", "yield"]
-
 /-- The names of `prelude.ts`. -/
-def preludeNames : List String :=
-  ["div", "filterMap", "findSome", "has", "lower", "mapSome", "mod", "once", "perFacts", "same", "split", "takeWhile", "toList", "trim",
-   "unreachable", "withDefaults"]
+def prelude : List String :=
+  ["charOf", "chars", "codeOf", "div", "filterMap", "findSome", "has", "includes", "lower", "mapSome", "mod", "same", "split", "takeWhile",
+   "textByte", "textDrop", "textLength", "textPieces", "textQuote", "textSorted", "textTake", "textTokens", "times", "toList", "trim",
+   "unreachable", "withDefaults", "zip"]
 
-/-- The name of a variable. An underscore is added if it's a reserved word or would hide a function of the
-prelude. -/
-def ident (s : String) : String :=
-  if reserved.contains s || preludeNames.contains s then s ++ "_" else s
+/-- The names of `place.ts`. -/
+def place : List String := ["flag", "int", "list", "nat", "option", "pair", "text"]
 
-structure Env where
-  root : Name
-  program : Program
-
-abbrev P := ReaderM Env
-
-private def parts (n : Name) : P (List String) := do
-  return (n.replacePrefix (← read).root .anonymous).components.map fun c =>
-    String.ofList ((c.toString (escape := false)).toList.filter fun c => c != '?' && c != '\'')
-
-def typeName (n : Name) : P String := return String.join (← parts n)
-
-/-- `Decorum.Cond.holds` becomes `condHolds`. -/
-def valueName (n : Name) : P String := do
-  match ← parts n with
-  | [] => return ""
-  | p :: ps => return ident (String.join (p.decapitalize :: ps.map (·.capitalize)))
-
-def declOf (n : Name) : P (Option Decl) :=
-  return (← read).program.types.find? (·.name == n)
-
-def isEnum (n : Name) : P Bool := return (← declOf n) matches some (.enum ..)
+def names : Names where
+  type := String.join
+  value := fun _ => camel
+  field := id
+  var := id
+  ctor := fun _ c => c
+  none_ := "null"
+  reserved := prelude ++
+    ["arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else",
+     "enum", "eval", "export", "extends", "false", "finally", "for", "function", "if", "implements", "import", "in", "instanceof",
+     "interface", "let", "new", "null", "package", "private", "protected", "public", "return", "static", "super", "switch", "this",
+     "throw", "true", "try", "typeof", "undefined", "var", "void", "while", "with", "yield", "Array", "JSON", "Math", "Object", "String"]
 
 partial def ty (t : Ty) (atom := false) : P String := do
+  let paren (s : String) : String := if atom then s!"({s})" else s
   match t with
   | .bool => return "boolean"
   | .nat | .int => return "number"
   | .str => return "string"
   | .unit => return "undefined"
-  | .list a => return s!"readonly {← ty a true}[]" |> paren atom
-  | .opt a => return s!"{← ty a} | null" |> paren atom
-  | .pair a b => return s!"readonly [{← ty a}, {← ty b}]" |> paren atom
+  | .list a => return paren s!"readonly {← ty a true}[]"
+  | .opt a => return paren s!"{← ty a} | null"
+  | .pair a b => return paren s!"readonly [{← ty a}, {← ty b}]"
   | .fn args r =>
-    let args ← args.mapM (ty ·)
-    let args := (List.range args.length).zip args |>.map fun (i, a) => s!"a{i}: {a}"
-    return s!"({", ".intercalate args}) => {← ty r}" |> paren atom
+    let args ← args.zipIdx.mapM fun (a, i) => return s!"a{i}: {← ty a}"
+    return paren s!"({", ".intercalate args}) => {← ty r}"
   | .named n => typeName n
-where paren (b : Bool) (s : String) : String := if b then s!"({s})" else s
 
-def quote (s : String) : String :=
-  let body := s.toList.map fun c =>
-    if c == '"' then "\\\"" else if c == '\\' then "\\\\" else if c == '\n' then "\\n"
-    else if c == '\t' then "\\t" else c.toString
-  "\"" ++ String.join body ++ "\""
+/-- Whether `===` compares values of this type like Lean does. -/
+partial def isPrimitive (t : Ty) : P Bool := do
+  match ← behind t with
+  | .opt a => isPrimitive a
+  | t => isPlain t
 
-private def templateText (s : String) : String :=
-  (String.join (s.toList.map fun c =>
-    if c == '`' then "\\`" else if c == '\\' then "\\\\"
-    else if c == '\n' then "\\n" else c.toString)).replace "${" "\\${"
-
-/-- Whether JavaScript's `===` agrees with Lean's equality at this type. -/
-partial def primitiveEq : Ty → P Bool
-  | .bool | .nat | .int | .str => return true
-  | .opt a => primitiveEq a
-  | .named n => do
-    match ← declOf n with
-    | some (.enum ..) => return true
-    | some (.alias _ _ t) => primitiveEq t
-    | _ => return false
+/-- Where TypeScript would take `"heard"` for any string, or `[a, b]` for a list, the type has to be written. -/
+partial def widens (t : Ty) : P Bool := do
+  match ← behind t with
+  | .named _ | .pair .. => return true
+  | .opt t | .list t => widens t
   | _ => return false
 
-/-- Nothing if the group fits on one line, otherwise a line break. -/
-private def soft : Format := Format.align false
+def templateText (s : String) : String :=
+  (String.join (s.toList.map fun c =>
+    if c == '`' then "\\`" else if c == '\\' then "\\\\" else if c == '\n' then "\\n" else if c == '\r' then "\\r"
+    else if c == '\t' then "\\t" else c.toString)).replace "${" "\\${"
 
-/-- Where the value of a statement goes. -/
-inductive Sink
-  | ret
-  | assign (name : String)
+def brackets := delimited "[" "]" soft
+/-- `{ a: 1, b: 2 }` -/
+def object := delimited "{" "}" line
 
-/-- Everything a string concatenation is made of, left to right. -/
-partial def chunks : Ex → List Ex
-  | .op .strAppend [a, b] => chunks a ++ chunks b
-  | .op .strOfNat [a] => [a]
-  | .op .strOfInt [a] => [a]
-  | e => [e]
+def prop (f : Field) (c : Code) : Format :=
+  match c.text with
+  | .text s => if s == f.name then s else f!"{f.name}: {s}"
+  | _ => f!"{f.name}: {c.at 2}"
 
-private def delimited (open_ close : String) (pad : Format) (items : List Format) : Format :=
-  if items.isEmpty then f!"{open_}{close}" else
-  group (open_ ++ nest 2 (pad ++ joinSep items ("," ++ line)) ++ pad ++ close)
+def props (fs : List (Field × Code)) : List Format := fs.map fun (f, c) => prop f c
 
-private def brackets := delimited "[" "]" soft
-private def braces := delimited "{" "}" line
-private def args := delimited "(" ")" soft
+def method (l : Code) (name : String) (es : List Code) : Code := { text := l.at 20 ++ "." ++ name ++ args (es.map (·.at 2)) }
 
-private def par (own min : Nat) (f : Format) : Format := if own < min then f!"({f})" else f
+def op (o : Op) (es : List Ex) (cs : List Code) : P Code := do
+  let or_ (a b : Code) : Code := { text := group (a.at 6 ++ " ??" ++ line ++ b.at 6), prec := 3 }
+  match o, cs with
+  | .eq t, [a, b] => return if ← isPrimitive t then infix_ 9 "===" a b else callOf "same" cs
+  | .ne t, [a, b] => return if ← isPrimitive t then infix_ 9 "!==" a b else prefix_ "!" (callOf "same" cs)
+  -- JavaScript has a `-0` that isn't 0 everywhere, and these two would give it.
+  | .intNeg, [a] => return infix_ 12 "-" "0" a
+  | .mul, [a, b] => return if (← behind (← typeOf es[0]!)) == .int then callOf "times" cs else infix_ 13 "*" a b
+  | .sub, [a, b] => return callOf "Math.max" ["0", infix_ 12 "-" a b]
+  | .min, _ => return callOf "Math.min" cs
+  | .max, _ => return callOf "Math.max" cs
+  | .div, _ => return callOf "div" cs
+  | .mod, _ => return callOf "mod" cs
+  | .strAppend, _ =>
+    let parts := (es.zip cs).map fun
+      | (.lit (.str s), _) => text (templateText s)
+      -- A line break in the middle of a text is hard to read.
+      | (_, c) => if !c.text.isTall && c.text.width < 60 then text s!"$\{{c.text.pretty 100000}}" else f!"$\{{c.text}}"
+    return (("`" : Format) ++ parts.foldl (· ++ ·) nil ++ "`" : Format)
+  | .strIsEmpty, [a] => return infix_ 9 "===" a "\"\""
+  | .strJoin, [l, s] => return method l "join" [s]
+  | .strSplit, _ => return callOf "split" cs
+  | .strContains, _ => return callOf "has" cs
+  | .strLower, _ => return callOf "lower" cs
+  | .strTrim, _ => return callOf "trim" cs
+  | .strChars, _ => return callOf "chars" cs
+  | .strCode, _ => return callOf "codeOf" cs
+  | .strOfCode, _ => return callOf "charOf" cs
+  | .strLength, _ => return callOf "textLength" cs
+  | .strTake, _ => return callOf "textTake" cs
+  | .strDrop, _ => return callOf "textDrop" cs
+  | .strPieces, _ => return callOf "textPieces" cs
+  | .strTokens, _ => return callOf "textTokens" cs
+  | .strQuote, _ => return callOf "textQuote" cs
+  | .strByte, _ => return callOf "textByte" cs
+  | .strSorted, _ => return callOf "textSorted" cs
+  | .strOfNat, _ | .strOfInt, _ => return callOf "String" cs
+  | .listIsEmpty, [a] => return infix_ 9 "===" f!"{a.at 20}.length" "0"
+  | .listLength, [a] => return f!"{a.at 20}.length"
+  | .listMap, [l, f] => return method l "map" [f]
+  | .listFilter, [l, f] => return method l "filter" [f]
+  | .listFilterMap, _ => return callOf "filterMap" cs
+  | .listFlatMap, [l, f] => return method l "flatMap" [f]
+  | .listAny, [l, f] => return method l "some" [f]
+  | .listAll, [l, f] => return method l "every" [f]
+  | .listFind, [l, f] => return or_ (method l "find" [f]) "null"
+  | .listFindSome, _ => return callOf "findSome" cs
+  | .listTakeWhile, _ => return callOf "takeWhile" cs
+  | .listZip, _ => return callOf "zip" cs
+  | .listContains t, [l, a] => return if ← isPrimitive t then method l "includes" [a] else callOf "includes" cs
+  | .listFoldl, [l, f, z] => return method l s!"reduce<{← ty (← typeOf es[2]!)}>" [f, z]
+  | .listReverse, [l] => return method l "toReversed" []
+  | .listHead, [l] => return or_ f!"{l.at 20}[0]" "null"
+  | .listLast, [l] => return or_ (method l "at" ["-1"]) "null"
+  | .listTake, [l, n] => return method l "slice" ["0", n]
+  | .listDrop, [l, n] => return method l "slice" [n]
+  | .listFirst, [l] => return f!"{l.at 20}[0]!"
+  | .listRest, [l] => return method l "slice" ["1"]
+  | .optIsSome, [a] => return infix_ 9 "!==" a "null"
+  | .optIsNone, [a] => return infix_ 9 "===" a "null"
+  | .optGet, [a] =>
+    -- TypeScript follows a comparison with `null` through names and fields.
+    let rec path : Ex → Bool
+      | .var _ => true
+      | .field a _ | .part a _ _ _ | .op .optGet [a] => path a
+      | _ => false
+    return if path es.head! || es.head! matches .op .listFirst _ then a else f!"{a.at 20}!"
+  | .optGetD, [a, b] | .optOr, [a, b] => return or_ a b
+  | .optMap, _ | .optBind, _ => return callOf "mapSome" cs
+  | .optToList, _ => return callOf "toList" cs
+  | .fst, [a] => return f!"{a.at 20}[0]"
+  | .snd, [a] => return f!"{a.at 20}[1]"
+  | o, cs => match commonOp o cs with
+    | some c => return c
+    | none => fail s!"the operation {o.name}"
 
-private def simple : Pat → Bool
-  | .var _ | .any => true
+def literal : Ex → Bool
+  | .ctor .. | .list .. | .none _ | .some _ | .ite .. | .record .. | .update .. | .pair .. | .cons .. | .lam .. => true
+  | .op .listAppend _ => true
   | _ => false
 
-mutual
+/-- `const { a, b: c } = x;` -/
+def takeApart (on : Code) (vars : List (Field × String)) : List Format :=
+  match vars with
+  | [] => []
+  | [(f, v)] => [f!"const {v} = {on.at 20}.{f.name};"]
+  | _ => [f!"const \{ {", ".intercalate (vars.map fun (f, v) => if f.name == v then v else s!"{f.name}: {v}")} } = {on.text};"]
 
-/-- An expression, in parentheses if it binds less tightly than `min`. -/
-partial def ex (e : Ex) (min : Nat := 0) : P Format := do
-  match e with
-  | .var n => return ident n
-  | .lit l => return lit l
-  | .unit => return "undefined"
-  | .none => return "null"
-  | .some a => ex a min
-  | .list es => return brackets (← es.mapM (ex ·))
-  | .cons a b => return brackets [← ex a, ← spread b]
-  | .pair a b => return brackets [← ex a, ← ex b]
-  | .record _ fs => return braces (← props fs)
-  | .update _ b fs => return braces (f!"...{← ex b 20}" :: (← props fs))
-  | .ctor t c fs =>
-    if ← isEnum t then return quote c
-    return braces (f!"kind: {quote c}" :: (← props fs))
-  | .field a n => return f!"{← ex a 20}.{n}"
-  | .ref n => return ← valueName n
-  | .call f es => return text (← valueName f) ++ args (← es.mapM (ex ·))
-  | .apply f es => return (← ex f 20) ++ args (← es.mapM (ex ·))
-  | .lam ps b r => return par 1 min (← lam ps b r)
-  | .ite c a b =>
-    return par 2 min <| group <| (← ex c 3) ++
-      nest 2 (line ++ "? " ++ (← ex a 2) ++ line ++ ": " ++ (← ex b 2))
-  | .op o es => op o es min
-  | .bind .. | .cases .. => return "undefined /* statement in expression position */"
+/-- A single `return` needs no braces. -/
+def short (head : Format) (body : List Format) : Format :=
+  match body with
+  | [one] => if (one.pretty 1000).startsWith "return " then group (head ++ nest 2 (line ++ one)) else head ++ " " ++ block body
+  | _ => head ++ " " ++ block body
 
-partial def lit : Lit → Format
-  | .nat n => format n
-  | .str s => quote s
-  | .bool b => if b then "true" else "false"
+def dialect : Dialect where
+  ty := ty
+  lengths := true
+  textTakesNumbers := true
+  unit := "undefined"
+  none_ := fun _ => return "null"
+  some_ := fun _ a => return a
+  list := fun _ es => return brackets (es.map (·.at 2))
+  append := fun item parts => do
+    let items ← parts.flatMapM fun
+      | .items es => return es.map (·.at 2)
+      -- TypeScript doesn't know what the items of a conditional have to be.
+      | .all l (.ite ..) => do
+        let list ← ty (.list item)
+        return [if ← widens item then f!"...({l.text}) satisfies {list}" else f!"...{l.at 2}"]
+      | .all l _ => return [f!"...{l.at 2}"]
+    return brackets items
+  pair := fun _ _ a b => return brackets [a.at 2, b.at 2]
+  record := fun _ fs => return object (props fs)
+  update := fun _ b fs => return object (f!"...{b.at 2}" :: props fs)
+  ctor := fun _ c fs => return object (f!"kind: {quote c}" :: props fs)
+  enumerator := fun _ c => return quote c
+  field := fun a f => return f!"{a.at 20}.{f}"
+  isCtor := fun a _ c => return infix_ 9 "===" f!"{a.at 20}.kind" (quote c)
+  part := fun a _ _ f => return f!"{a.at 20}.{f}"
+  lam := fun ps one body r => do
+    let ret ← if ← widens r then pure s!": {← ty r}" else pure ""
+    let head := f!"({", ".intercalate (ps.map (·.1))}){ret} => "
+    let body := match one with
+      | none => block body
+      | some c => if (c.text.pretty 1000).startsWith "{" then "(" ++ c.text ++ ")" else if c.prec < 2 then c.at 2 else whole c
+    return { text := head ++ body, prec := 2 }
+  op := op
+  let_ := fun n t e v => do
+    let type ← if literal e then pure s!": {← ty t}" else pure ""
+    return f!"const {n}{type} = {whole v};"
+  declare := fun n t => return f!"let {n}: {← ty t};"
+  if_ := fun c yes no => match no with
+    | .nothing => short f!"if ({whole c})" yes
+    | .block body => f!"if ({whole c}) {block yes} else {block body}"
+    | .if_ next => f!"if ({whole c}) {block yes} else {next}"
+  switch := fun on t arms other returns => do
+    let on' := if ← isEnum t then on.text else f!"{on.at 20}.kind"
+    let arm (head : Format) (body : List Format) : Format :=
+      short head (if returns then body else body ++ [text "break;"])
+    let arms := (mergeArms (arms.map fun (c, vars, body) => (c, vars.isEmpty, arm nil (takeApart on vars ++ body)))).map fun (cs, body) =>
+      lines (cs.map fun c => f!"case {quote c}:") ++ body
+    let other := other.toList.map (arm "default:")
+    return [f!"switch ({on'}) " ++ "{" ++ nest 2 (hard ++ lines (arms ++ other)) ++ hard ++ "}"]
+  unreachable := "return unreachable();"
+  destructure := some fun on vars => return takeApart on vars
 
-partial def spread : Ex → P Format
-  | .list es => return joinSep (← es.mapM (ex ·)) ", "
-  | e => return f!"...{← ex e 2}"
+/-! ## Declarations -/
 
-partial def props (fs : List (String × Ex)) : P (List Format) :=
-  fs.mapM fun (n, v) => do
-    if let .var x := v then if ident x == n then return text n
-    return f!"{n}: {← ex v}"
+def doc (d : Option String) (params : List String := []) (what : Format) : P Format := do
+  let d ← d.mapM (docText · params)
+  return commented (fun l => s!"/** {l} */") "/**" " * " " */" d what
 
-/-- Return types are written out where TypeScript would widen a literal `kind` to `string`. -/
-partial def lam (ps : List (String × Ty)) (b : Ex) (r : Ty) : P Format := do
-  let names := ", ".intercalate (ps.map fun (n, _) => ident n)
-  let ret ← if ← widens r then pure s!": {← ty r}" else pure ""
-  let head := f!"({names}){ret} => "
-  if b.isStatement then
-    return head ++ (← block (← stmts .ret b))
-  match b with
-  | .record .. | .update .. => return head ++ "(" ++ (← ex b) ++ ")"
-  | .ctor t .. => if ← isEnum t then return head ++ (← ex b) else return head ++ "(" ++ (← ex b) ++ ")"
-  | _ => return head ++ (← ex b 2)
-
-partial def widens : Ty → P Bool
-  | .named _ => return true
-  | .opt t | .list t => widens t
-  | .pair a b => return (← widens a) || (← widens b)
-  | _ => return false
-
-partial def op (o : Op) (es : List Ex) (min : Nat) : P Format := do
-  let binary (p : Nat) (sym : String) (a b : Ex) : P Format := do
-    return par p min (group ((← ex a p) ++ " " ++ sym ++ line ++ (← ex b (p + 1))))
-  let method (l : Ex) (name : String) (as : List Ex) : P Format := do
-    return (← ex l 20) ++ "." ++ name ++ args (← as.mapM (ex ·))
-  let helper (name : String) (as : List Ex) : P Format := do
-    return text name ++ args (← as.mapM (ex ·))
-  match o, es with
-  | .not, [.op (.eq t) [a, b]] => op (.ne t) [a, b] min
-  | .not, [.op .optIsSome [a]] => op .optIsNone [a] min
-  | .not, [.op .optIsNone [a]] => op .optIsSome [a] min
-  | .not, [a] => return par 15 min f!"!{← ex a 15}"
-  | .and, [a, b] => binary 5 "&&" a b
-  | .or, [a, b] => binary 4 "||" a b
-  | .eq t, [a, b] => if ← primitiveEq t then binary 9 "===" a b else helper "same" [a, b]
-  | .ne t, [a, b] =>
-    if ← primitiveEq t then binary 9 "!==" a b else return par 15 min f!"!{← helper "same" [a, b]}"
-  | .lt, [a, b] => binary 10 "<" a b
-  | .le, [a, b] => binary 10 "<=" a b
-  | .add, [a, b] => binary 12 "+" a b
-  | .intSub, [a, b] => binary 12 "-" a b
-  | .mul, [a, b] => binary 13 "*" a b
-  | .intNeg, [a] => return par 15 min f!"-{← ex a 16}"
-  | .natToInt, [a] => ex a min
-  | .sub, [a, b] => return f!"Math.max(0, {← ex a 12} - {← ex b 13})"
-  | .div, _ => helper "div" es
-  | .mod, _ => helper "mod" es
-  | .min, _ => helper "Math.min" es
-  | .max, _ => helper "Math.max" es
-  | .strAppend, _ =>
-    let cs := chunks (.op .strAppend es)
-    let body ← cs.mapM fun
-      | .lit (.str s) => return text (templateText s)
-      | e => return f!"$\{{← ex e}}"
-    return "`" ++ body.foldl (· ++ ·) nil ++ "`"
-  | .strIsEmpty, [a] => return par 9 min f!"{← ex a 9} === \"\""
-  | .strJoin, [l, s] => method l "join" [s]
-  | .strSplit, _ => helper "split" es
-  | .strContains, _ => helper "has" es
-  | .strLower, _ => helper "lower" es
-  | .strTrim, _ => helper "trim" es
-  | .strOfNat, _ | .strOfInt, _ => helper "String" es
-  | .listAppend, [a, b] => return brackets [← spread a, ← spread b]
-  | .listIsEmpty, [a] => return par 9 min f!"{← ex a 20}.length === 0"
-  | .listLength, [a] => return f!"{← ex a 20}.length"
-  | .listMap, [l, f] => method l "map" [f]
-  | .listFilter, [l, f] => method l "filter" [f]
-  | .listFilterMap, _ => helper "filterMap" es
-  | .listFlatMap, [l, f] => method l "flatMap" [f]
-  | .listAny, [l, f] => method l "some" [f]
-  | .listAll, [l, f] => method l "every" [f]
-  | .listFind, [l, f] => return par 3 min f!"{← method l "find" [f]} ?? null"
-  | .listFindSome, _ => helper "findSome" es
-  | .listTakeWhile, _ => helper "takeWhile" es
-  | .listContains, [l, a] => method l "includes" [a]
-  | .listFoldl, [l, f, z] =>
-    let t ← match f with
-      | .lam ((_, t) :: _) _ _ => pure s!"<{← ty t}>"
-      | _ => pure ""
-    method l s!"reduce{t}" [f, z]
-  | .listReverse, [l] => return f!"[...{← ex l 2}].reverse()"
-  | .listHead, [l] => return par 3 min f!"{← ex l 20}[0] ?? null"
-  | .listLast, [l] => return par 3 min f!"{← ex l 20}.at(-1) ?? null"
-  | .listTake, [l, n] => method l "slice" [.lit (.nat 0), n]
-  | .listDrop, [l, n] => method l "slice" [n]
-  | .optIsSome, [a] => return par 9 min f!"{← ex a 9} !== null"
-  | .optIsNone, [a] => return par 9 min f!"{← ex a 9} === null"
-  | .optGetD, [a, b] | .optOr, [a, b] => return par 3 min f!"{← ex a 6} ?? {← ex b 6}"
-  | .optMap, _ | .optBind, _ => helper "mapSome" es
-  | .optToList, _ => helper "toList" es
-  | .fst, [a] => return f!"{← ex a 20}[0]"
-  | .snd, [a] => return f!"{← ex a 20}[1]"
-  | _, _ => return text s!"undefined /* {repr o} */"
-
-partial def block (body : List Format) : P Format :=
-  return "{" ++ nest 2 (Format.line ++ joinSep body Format.line) ++ Format.line ++ "}"
-
-partial def stmts (sink : Sink) (e : Ex) : P (List Format) := do
-  match e with
-  | .bind n t v b r =>
-    -- `let (a, b) := v`
-    if let .cases [(.var m, _)] [([.pair p q], body)] _ := b then
-      if m == n && body.count n == 0 && simple p && simple q && !v.isStatement then
-        return binds (← ex v) (.pair p q) ++ (← stmts sink body)
-    let _ := r
-    if v.isStatement then
-      return f!"let {ident n}: {← ty t};" :: (← stmts (.assign n) v) ++ (← stmts sink b)
-    let note ← if literal v then pure s!": {← ty t}" else pure ""
-    return f!"const {ident n}{note} = {← ex v};" :: (← stmts sink b)
-  | .ite c a b =>
-    if !e.isStatement then
-      let one ← sinkTo sink e
-      unless (one.pretty 1000).length > 88 do return [one]
-    let yes ← block (← stmts sink a)
-    match sink with
-    | .ret => return f!"if ({← ex c}) {yes}" :: (← stmts sink b)
-    | .assign _ => return [f!"if ({← ex c}) {yes} else {← block (← stmts sink b)}"]
-  | .cases ss as _ => cases sink ss as
-  | e => return [← sinkTo sink e]
-where
-  literal : Ex → Bool
-    | .ctor .. | .list .. | .none | .some _ | .ite .. | .record .. | .update .. | .pair .. | .cons .. => true
-    | .op .listAppend _ => true
-    | _ => false
-
-partial def sinkTo (sink : Sink) (e : Ex) : P Format := do
-  match sink with
-  | .ret => return f!"return {← ex e};"
-  | .assign n => return f!"{ident n} = {← ex e};"
-
-/-- First match wins, so arms become an `if` chain, or a `switch` when no arm looks deeper than the
-constructor. -/
-partial def cases (sink : Sink) (ss : List (Ex × Ty)) (as : List (List Pat × Ex)) :
-    P (List Format) := do
-  let paths ← ss.mapM fun (s, _) => ex s 20
-  if let [path] := paths then
-    if as.length > 2 && as.all (fun (ps, _) => ps.all flat) then
-      return ← switch sink path as
-  let mut out := []
-  let mut open_ := true
-  for (ps, body) in as, i in [0:as.length] do
-    let tests ← (paths.zip ps).flatMapM fun (x, p) => tests x p
-    let binds := (paths.zip ps).flatMap fun (x, p) => binds x p
-    let body := binds ++ (← stmts sink body)
-    let last := i + 1 == as.length
-    if tests.isEmpty || (last && implied (as.map (·.1))) then
-      out := out ++ [(none, body)]
-      open_ := false
-    else
-      out := out ++ [(some (joinSep tests " && "), body)]
-  if open_ then out := out ++ [(none, [f!"return unreachable();"])]
-  match sink with
-  | .ret =>
-    return (← out.mapM fun
-      | (some t, body) => return [f!"if ({t}) {← block body}"]
-      | (none, body) => return body).flatten
-  | .assign _ =>
-    let mut chain : Format := nil
-    for (t, body) in out, i in [0:out.length] do
-      let body := if t.isNone && open_ then [f!"unreachable();"] else body
-      match t with
-      | some t => chain := chain ++ (if i == 0 then "" else " else ") ++ f!"if ({t}) {← block body}"
-      | none => if i == 0 then return body else chain := chain ++ f!" else {← block body}"
-    return [chain]
-where
-  flat : Pat → Bool
-    | .ctor _ _ fs => fs.all fun (_, p) => simple p
-    | .any | .var _ => true
-    | _ => false
-  /-- The last arm needs no test when it is the only possibility left. -/
-  implied : List (List Pat) → Bool
-    | [[a], [b]] =>
-      match a, b with
-      | .none, .some p | .some p, .none => simple p
-      | .nil, .cons p q | .cons p q, .nil => simple p && simple q
-      | .lit (.bool a), .lit (.bool b) => a != b
-      | _, _ => false
-    | _ => false
-
-partial def switch (sink : Sink) (path : Format) (as : List (List Pat × Ex)) : P (List Format) := do
-  let isUnion ← as.anyM fun (ps, _) => do
-    match ps with
-    | [.ctor t ..] => return !(← isEnum t)
-    | _ => return false
-  let arms ← as.mapM fun (ps, body) => do
-    let p := ps.headD .any
-    let head := match p with
-      | .ctor _ c _ => f!"case {quote c}:"
-      | _ => "default:"
-    let bs := binds path p
-    let body ← stmts sink body
-    let body := if sink matches .assign _ then body ++ [text "break;"] else body
-    match bs ++ body with
-    | [one] => if (one.pretty 1000).length < 80 then return head ++ nest 2 (Format.line ++ one)
-               else return head ++ " " ++ (← block [one])
-    | many => return head ++ " " ++ (← block many)
-  let on := if isUnion then path ++ ".kind" else path
-  return [f!"switch ({on}) " ++ (← block arms)]
-
-partial def tests (x : Format) (p : Pat) : P (List Format) := do
-  match p with
-  | .any | .var _ => return []
-  | .lit (.bool true) => return [x]
-  | .lit (.bool false) => return [f!"!{x}"]
-  | .lit l => return [f!"{x} === {lit l}"]
-  | .succ p => return f!"{x} > 0" :: (← tests f!"({x} - 1)" p)
-  | .none => return [f!"{x} === null"]
-  | .some p => return f!"{x} !== null" :: (← tests x p)
-  | .nil => return [f!"{x}.length === 0"]
-  | .cons a b => return f!"{x}.length > 0" :: (← tests f!"{x}[0]!" a) ++ (← tests f!"{x}.slice(1)" b)
-  | .pair a b => return (← tests f!"{x}[0]" a) ++ (← tests f!"{x}[1]" b)
-  | .ctor t c fs =>
-    if ← isEnum t then return [f!"{x} === {quote c}"]
-    return f!"{x}.kind === {quote c}" :: (← fs.flatMapM fun (n, p) => tests f!"{x}.{n}" p)
-  | .record _ fs => fs.flatMapM fun (n, p) => tests f!"{x}.{n}" p
-
-/-- The declarations that take a matched value apart. -/
-partial def binds (x : Format) : Pat → List Format
-  | .var n => [f!"const {ident n} = {x};"]
-  | .succ p => binds f!"{x} - 1" p
-  | .some p => binds x p
-  | .cons a b => binds f!"{x}[0]!" a ++ binds f!"{x}.slice(1)" b
-  | .pair .any .any => []
-  | .pair a b =>
-    if simple a && simple b then
-      [f!"const [{slot a}{if b matches .any then "" else ", " ++ slot b}] = {x};"]
-    else binds f!"{x}[0]" a ++ binds f!"{x}[1]" b
-  | .ctor _ _ fs | .record _ fs =>
-    let vars := fs.filterMap fun
-      | (f, .var n) => some (if ident n == f then f else s!"{f}: {ident n}")
-      | _ => none
-    if fs.all (simple ·.2) && vars.length > 1 then
-      ["const { " ++ text (", ".intercalate vars) ++ f!" } = {x};"]
-    else fs.flatMap fun (n, p) => binds f!"{x}.{n}" p
-  | _ => []
-where
-  slot : Pat → String
-    | .var n => ident n
-    | _ => ""
-
-end
-
-def comment (doc : Option String) : List Format :=
-  match doc with
-  | none => []
-  | some d =>
-    match d.splitOn "\n" with
-    | [one] => [f!"/** {one} */"]
-    | many =>
-      [text "/**"] ++ many.map (fun l => text (if l.isEmpty then " *" else " * " ++ l)) ++ [text " */"]
-
-def lines (fs : List Format) : Format := joinSep fs Format.line
-
-def field (f : Field) : P (List Format) :=
-  return comment f.doc ++ [f!"readonly {f.name}: {← ty f.type};"]
-
-/-- `makeX`, which fills in the defaults written in the Lean structure. -/
-def maker (n : Name) (fs : List Field) : P (List Format) := do
-  let withDefault := fs.filterMap fun f => f.default.map fun d => (f.name, d)
-  if withDefault.isEmpty then return []
+/-- `makeX`, which fills in the defaults of Lean. -/
+def maker (n : Name) (fs : List Field) : P (Option Format) := do
+  let own := fs.filter (·.default.isSome)
+  if own.isEmpty then return none
   let t ← typeName n
-  let keys := " | ".intercalate (withDefault.map fun (k, _) => quote k)
-  let defaults ← props withDefault
-  return comment s!"Builds {t}, filling in the defaults of the core." ++
-    [f!"export function make{t}(init: Init<{t}, {keys}>): {t} " ++
-      (← block [f!"return withDefaults<{t}, {keys}>({braces defaults}, init);"])]
+  let keys := " | ".intercalate (own.map fun f => quote f.name)
+  let defaults ← own.mapM fun f => return prop f (← dialect.ex f.default.get!)
+  return some (← doc (some s!"Builds {t}, with the defaults of the core for the fields that are left out.") []
+    (group (f!"export function make{t}" ++ args [f!"init: Init<{t}, {keys}>"] ++ f!": {t} ") ++
+      block [group (f!"return withDefaults<{t}, {keys}>(" ++ object defaults ++ ", init);")]))
 
-/-- Functions of an agent whose results are cached. An agent never changes, and working these out again at every
-step would take longer than all the rest. -/
-def remembered : List Name := [`Decorum.Agent.system, `Decorum.Agent.alerts]
-
-/-- Functions of an agent and further arguments whose results depend only on those and the agent's facts. They're
-cached as well. Every step asks many times whether one fact needs another, and without a cache each answer
-would be a search through everything that the fact needs. -/
-def searches : List Name := [`Decorum.Agent.leads]
-
-def decl (d : Decl) : P Format := do
+def decl (exported : Lean.NameSet) (d : Decl) : P (List Format) := within d.name do
+  let export_ (n : Name) := if exported.contains n then "export " else ""
+  let fields (fs : List Field) : P (List Format) := fs.mapM fun f => do
+    doc f.doc [] f!"readonly {f.name}: {← ty f.type};"
   match d with
-  | .alias n doc t => return lines (comment doc ++ [f!"export type {← typeName n} = {← ty t};"])
-  | .enum n doc cs =>
-    let name ← typeName n
+  | .alias n c t => return [← doc c [] f!"export type {← typeName n} = {← ty t};"]
+  | .enum n c cs =>
     if cs.all (·.doc.isNone) then
-      return lines (comment doc ++ [f!"export type {name} = {" | ".intercalate (cs.map (quote ·.name))};"])
-    let cases := cs.map fun c => lines (comment c.doc ++ [f!"| {quote c.name}"])
-    return lines (comment doc ++ [f!"export type {name} =" ++ nest 2 (line ++ joinSep cases line) ++ ";"])
-  | .record n doc fs =>
-    let body ← fs.flatMapM (field ·)
-    let made ← maker n fs
-    let main := lines (comment doc ++ [f!"export interface {← typeName n} " ++ (← block body)])
-    return if made.isEmpty then main else main ++ line ++ line ++ lines made
-  | .union n doc cs =>
+      return [← doc c [] f!"export type {← typeName n} = {" | ".intercalate (cs.map (quote ·.name))};"]
+    let cases ← cs.mapM fun c => doc c.doc [] f!"| {quote c.name}"
+    return [← doc c [] (f!"export type {← typeName n} =" ++ nest 2 (hard ++ lines cases) ++ ";")]
+  | .record n c fs =>
+    let body := f!"export interface {← typeName n} \{" ++ nest 2 (hard ++ lines (← fields fs)) ++ hard ++ "}"
+    return (← doc c (fs.map (·.name)) body) :: (← maker n fs).toList
+  | .union n c cs =>
     let cases ← cs.mapM fun c => do
       let fs ← c.fields.mapM fun f => return f!"readonly {f.name}: {← ty f.type}"
-      let body := "{ " ++ joinSep (f!"readonly kind: {quote c.name}" :: fs) "; " ++ " }"
-      return lines (comment c.doc ++ ["| " ++ body])
-    return lines (comment doc ++
-      [f!"export type {← typeName n} =" ++ nest 2 (line ++ joinSep cases line) ++ ";"])
-  | .const n doc t e =>
-    if e.isStatement then
-      return lines (comment doc ++
-        [f!"export const {← valueName n}: {← ty t} = (() => {← block (← stmts .ret e)})();"])
-    return lines (comment doc ++ [f!"export const {← valueName n}: {← ty t} = {← ex e};"])
-  | .func n doc ps r b =>
-    let ps ← ps.mapM fun (x, t) => return f!"{ident x}: {← ty t}"
-    if remembered.contains n then
-      return lines (comment doc ++
-        [f!"export const {← valueName n} = once(" ++ args ps ++ f!": {← ty r} => " ++ (← block (← stmts .ret b)) ++ ");"])
-    if searches.contains n then
-      return lines (comment doc ++
-        [f!"export const {← valueName n}: {args ps} => {← ty r} = perFacts(" ++ args ps ++ f!": {← ty r} => " ++ (← block (← stmts .ret b)) ++ ");"])
-    return lines (comment doc ++
-      [f!"export function {← valueName n}" ++ args ps ++ f!": {← ty r} " ++ (← block (← stmts .ret b))])
+      doc c.doc (c.fields.map (·.name)) ("| { " ++ joinSep (f!"readonly kind: {quote c.name}" :: fs) "; " ++ " }")
+    return [← doc c [] (f!"export type {← typeName n} =" ++ nest 2 (hard ++ lines cases) ++ ";")]
+  | .const n c t e =>
+    let head := f!"{export_ n}const {← valueName n}: {← ty t} = "
+    let body ← dialect.body e
+    if e.isStatement then return [← doc c [] (head ++ "(() => " ++ block body ++ ")();")]
+    return [← doc c [] (head ++ (← dialect.ex e).text ++ ";")]
+  | .func n c ps r e =>
+    let (types, body) ← withVars ps do
+      return (← ps.mapM fun (x, t) => return f!"{← varName x}: {← ty t}", ← dialect.body e)
+    let name ← valueName n
+    let braces := "{" ++ nest 2 (hard ++ lines body) ++ hard ++ "}"
+    return [← doc c (ps.map (·.1)) (group (f!"{export_ n}function {name}" ++ args types ++ f!": {← ty r} ") ++ braces)]
 
-def occurs (needle hay : String) : Bool := (hay.splitOn needle).length > 1
+/-! ## JSON -/
 
-/-- Names that more than one function would have in the output. -/
-def clashes (root : Name) (p : Program) : List String :=
-  let env : Env := { root, program := p }
-  let names := p.functions.map fun d => Id.run (valueName d.name env)
-  names.filter fun n => 1 < (names.filter (· == n)).length
+/-- The function that reads a type. -/
+partial def reader (t : Ty) : P String := do
+  match ← behind t with
+  | .bool => return "flag"
+  | .nat => return "nat"
+  | .int => return "int"
+  | .str => return "text"
+  | .list a => return s!"list({← reader a})"
+  | .opt a => return s!"option({← reader a})"
+  | .pair a b => return s!"pair({← reader a}, {← reader b})"
+  | .named n => return s!"read{← typeName n}"
+  | .unit | .fn .. => fail "a type that JSON doesn't have"
 
-/-- The whole module. -/
-def program (root : Name) (p : Program) (header : String) : String :=
-  let env : Env := { root, program := p }
-  let render (d : Decl) : String := (group (Id.run (decl d env))).pretty 100
-  let body := "\n\n".intercalate ((p.types ++ p.functions).map render)
-  let used := preludeNames.filter fun n => occurs (n ++ "(") body || occurs (n ++ "<") body
-  let types := if occurs "Init<" body then "import type { Init } from \"./prelude.ts\";\n" else ""
-  let imports := if used.isEmpty then "" else
-    "import { " ++ ", ".intercalate used ++ " } from \"./prelude.ts\";\n"
-  header ++ "\n" ++ imports ++ types ++ "\n" ++ body ++ "\n"
+/-- The value as plain JSON. Almost all values are that already. -/
+partial def writer (t : Ty) (v : String) : P String := do
+  if !(← holdsJson t) then return v
+  match ← behind t with
+  | .list a => return s!"{v}.map((x) => {← writer a "x"})"
+  | .opt a => return s!"mapSome({v}, (x) => {← writer a "x"})"
+  | .pair a b => return s!"[{← writer a s!"{v}[0]"}, {← writer b s!"{v}[1]"}]"
+  | .named n => return s!"write{← typeName n}({v})"
+  | _ => return v
 
-end Render.TypeScript
+/-- The type that is JSON itself. -/
+def json (t : String) : P (List Format) := do
+  let (field, number) ← jsonShape
+  let made (c value : String) : Format := f!"return \{ kind: {quote c}, {field c}: {value} };"
+  let entry := field "obj"
+  return [
+    f!"export function read{t}({"{ value }"}: Place): {t} " ++ block [
+      f!"const inside = (value: unknown): {t} => read{t}(new Place(value, \"\"));",
+      "if (value === null) return { kind: \"null\" };",
+      "if (typeof value === \"boolean\") " ++ made "bool" "value",
+      f!"if (typeof value === \"number\") " ++ made "num" s!"{← valueName number}(String(value))",
+      "if (typeof value === \"string\") " ++ made "str" "value.toWellFormed()",
+      "if (Array.isArray(value)) " ++ made "list" "value.map(inside)",
+      made "obj" "Object.entries(value as object).map(([name, value]) => [name.toWellFormed(), inside(value)] as const)"],
+    f!"export function write{t}(value: {t}): unknown " ++ block ["switch (value.kind) {" ++ nest 2 (hard ++ lines [
+      "case \"null\": return null;",
+      f!"case \"num\": return Number(value.{field "num"});",
+      f!"case \"list\": return value.{field "list"}.map(write{t});",
+      f!"case \"obj\": return Object.fromEntries(value.{entry}.map(([name, value]) => [name, write{t}(value)]));",
+      f!"case \"bool\": return value.{field "bool"};",
+      f!"case \"str\": return value.{field "str"};"]) ++ hard ++ "}"]]
+
+def codec (d : Decl) : P (List Format) := within d.name do
+  let field (f : Field) : P Format := do
+    return f!"{f.name}: at.{if f.default.isSome then "maybe" else "field"}({quote f.name}, {← reader f.type})"
+  let known (fs : List Field) := args (fs.map fun f => text (quote f.name))
+  let write (body : Format) : P (List Format) := do
+    if !(← holdsJson (.named d.name)) then return []
+    let t ← typeName d.name
+    return [f!"export function write{t}(value: {t}): unknown " ++ block [body]]
+  let changed (fs : List Field) : P (List Format) := fs.filterMapM fun f => do
+    if ← holdsJson f.type then return some f!"{f.name}: {← writer f.type s!"value.{f.name}"}" else return none
+  match d with
+  | .record n _ fs =>
+    let t ← typeName n
+    let values := object (← fs.mapM field)
+    -- The defaults come from `makeX`. That way, a recording that leaves out a field checks them.
+    let values := if fs.any (·.default.isSome) then f!"make{t}(" ++ values ++ ")" else values
+    return [f!"export function read{t}(at: Place): {t} " ++ block [f!"at.only" ++ known fs ++ ";", group ("return " ++ values ++ ";")]] ++
+      (← write (group ("return " ++ object ("...value" :: (← changed fs)) ++ ";")))
+  | .enum n _ cs =>
+    let t ← typeName n
+    return [f!"export function read{t}(at: Place): {t} " ++ block [group ("return at.oneOf" ++ known (cs.map fun c => { name := c.name, type := .str }) ++ ";")]]
+  | .union n _ cs =>
+    let t ← typeName n
+    if ← isJson n then return ← json t
+    let arms ← cs.mapM fun c => do
+      let only := args (("\"kind\"" : Format) :: c.fields.map fun f => text (quote f.name))
+      return f!"case {quote c.name}: " ++ block ["at.only" ++ only ++ ";", group ("return " ++ object ("kind" :: (← c.fields.mapM field)) ++ ";")]
+    let writes ← cs.filterMapM fun c => do
+      let fs ← changed c.fields
+      return if fs.isEmpty then none else some (f!"case {quote c.name}: " ++ block [group ("return " ++ object ("...value" :: fs) ++ ";")])
+    return [f!"export function read{t}(at: Place): {t} " ++ "{" ++ nest 2 (hard ++ lines [
+      group ("const kind = at.field(\"kind\", (at) => at.oneOf" ++ known (cs.map fun c => { name := c.name, type := .str }) ++ ");"),
+      "switch (kind) {" ++ nest 2 (hard ++ lines arms) ++ hard ++ "}"]) ++ hard ++ "}"] ++
+      (← write ("switch (value.kind) {" ++ nest 2 (hard ++ lines (writes ++ [text "default: return value;"])) ++ hard ++ "}"))
+  | _ => return []
+
+/-! ## Files -/
+
+/-- The names that each file has for the others. -/
+def owners (files : List File) : P (List (String × List String)) := files.mapM fun f => do
+  let names ← f.decls.flatMapM fun d => within d.name do
+    if !d.isType then return [← valueName d.name]
+    let t ← typeName d.name
+    let maker := match d with
+      | .record _ _ fs => if fs.any (·.default.isSome) then [s!"make{t}"] else []
+      | _ => []
+    return t :: maker
+  return ("/".intercalate f.path, names)
+
+/-- A file with its imports. `src` leads from the folder of all these files to the one of `prelude.ts`. `refs` are the functions of the core that it uses, if that's
+known, and otherwise all names count. -/
+def fileOf (src : String) (from_ : List (String × List String)) (self : String) (doc : Option String) (body : List Format)
+    (refs : Option (List String) := none) : String :=
+  let code := "\n\n".intercalate (body.map (layout 110))
+  let seen := identifiers code
+  let isType (n : String) : Bool := (n.toList.head?.map (·.isUpper)).getD false
+  let import_ (path : String) (used : List String) : List String :=
+    let (types, values) := used.partition fun n => isType n && (code.splitOn s!"new {n}(").length == 1
+    (if values.isEmpty then [] else [s!"import \{ {", ".intercalate values} } from \"{path}\";"]) ++
+    (if types.isEmpty then [] else [s!"import type \{ {", ".intercalate types} } from \"{path}\";"])
+  let called (n : String) : Bool := seen.contains n && ["(", "<"].any fun c => (code.splitOn (n ++ c)).length > 1
+  let up := String.join ((self.splitOn "/").drop 1 |>.map fun _ => "../")
+  let imports := import_ s!"{up}{src}place.ts" (if seen.contains "Place" then ("Place" :: place).filter seen.contains else []) ++
+    import_ s!"{up}{src}prelude.ts" ((prelude.filter called) ++ ["Init"].filter seen.contains) ++
+    (from_.filter (·.1 != self)).flatMap fun (path, names) =>
+      import_ s!"{if up == "" && !path.startsWith "." then "./" else up}{path}.ts" (names.filter fun n =>
+        if isType n then seen.contains n else (refs.map (·.contains n)).getD (seen.contains n))
+  let doc := match doc with
+    | some d => "/*\n" ++ marked " * " d ++ "\n */\n\n"
+    | none => ""
+  doc ++ (if imports.isEmpty then "" else "\n".intercalate imports ++ "\n\n") ++ code ++ "\n"
+
+def print : P (List (String × String)) := do
+  let program := (← read).program
+  let files ← coreFiles
+  let from_ ← owners files
+  let exported := program.exported
+  let codes ← files.mapM fun f => do
+    let self := "/".intercalate f.path
+    return (self ++ ".ts", fileOf "../" from_ self (← f.doc.mapM (docText ·)) (← f.decls.flatMapM (decl exported))
+      (← (f.decls.flatMap (·.refs)).mapM valueName))
+  let wired ← wiredIn files
+  let wire := fileOf "../" from_ "wire" (some aboutWire)
+    (← wired.flatMapM codec)
+  -- What an adapter can use: all types, and the entry points.
+  let index ← (files.zip from_).flatMapM fun (f, (path, names)) => do
+    let entries ← (f.decls.filter fun d => program.entries.contains d.name).mapM fun d => valueName d.name
+    let types := names.filter fun n => (n.toList.head?.map (·.isUpper)).getD false
+    let makers := names.filter (·.startsWith "make") |>.filter fun n => types.contains (n.drop 4).toString
+    return (if types.isEmpty then [] else [s!"export type \{ {", ".intercalate types} } from \"./{path}.ts\";"]) ++
+      (if (makers ++ entries).isEmpty then [] else [s!"export \{ {", ".intercalate (makers ++ entries)} } from \"./{path}.ts\";"])
+  return codes ++ [("wire.ts", wire), ("index.ts", "\n".intercalate (index ++ ["export * from \"./wire.ts\";"]) ++ "\n")]
+
+def printTests : P (List (String × String)) := do
+  let program := (← read).program
+  let files ← testFiles
+  let from_ ← owners files
+  let codecs ← ((← coreFiles).flatMap (·.decls)).flatMapM fun d => do
+    let t ← typeName d.name
+    return if d.isType then [s!"read{t}", s!"write{t}"] else []
+  let all := from_ ++ [("../../src/core/index", (← owners (← coreFiles)).flatMap (·.2) ++ codecs)]
+  let codes ← files.mapM fun f => do
+    let self := "/".intercalate f.path
+    let own ← (← wiredIn [f]).flatMapM codec
+    let seen := identifiers (String.join (own.map (layout 110)))
+    return (self ++ ".ts", fileOf "../../src/" all self (← f.doc.mapM (docText ·)) ((← f.decls.flatMapM (decl program.exported)) ++ own)
+      ((← (f.decls.flatMap (·.refs)).mapM valueName) ++ codecs.filter seen.contains))
+  let calls ← (← callable).mapM fun (n, ps, r) => do
+    let args ← ps.zipIdx.mapM fun ((_, t), i) => return s!"at.item({i}, {← reader t})"
+    let name ← valueName n
+    let call := if ps.isEmpty then name else s!"{name}({", ".intercalate args})"
+    return text s!"{quote (program.recorded n)}: (at) => {← writer r call},"
+  let types ← (← readable).mapM fun n => do
+    let t ← typeName n
+    return text (if ← holdsJson (.named n) then s!"{quote (program.recorded n)}: (at) => write{t}(read{t}(at)),"
+      else s!"{quote (program.recorded n)}: read{t},")
+  let table (doc name : String) (rows : List Format) : Format :=
+    lines [text s!"/** {doc} */", s!"export const {name}: Record<string, (at: Place) => unknown> = \{" ++ nest 2 (hard ++ lines rows) ++ hard ++ "};"]
+  let own ← files.flatMapM fun f => do
+    let names ← (f.decls.filter fun d => d.isType).flatMapM fun d => return [s!"read{← typeName d.name}", s!"write{← typeName d.name}"]
+    return [("/".intercalate f.path, names)]
+  let callsFile := fileOf "../../src/" (all.map fun (p, ns) => (p, ns ++ ((own.lookup p).getD []))) "calls" none [
+    table "Every function that a recording can call. The place is the list of arguments." "calls" calls,
+    table "Every type that a recording can read, and write again." "types" types]
+  return codes ++ [("calls.ts", callsFile)]
+
+end TypeScript
+
+def typescript : Language where
+  name := "typescript"
+  names := TypeScript.names
+  passes := [questions, loops, hoist {}, fun _ => narrow, rename {}, pin]
+  core := "adapters/typescript/src/core"
+  tests := "adapters/typescript/test/core"
+  print := TypeScript.print
+  printTests := TypeScript.printTests
+
+end Render

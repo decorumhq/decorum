@@ -1,0 +1,672 @@
+af=Afrikaans=Afrikaans
+agq=Aghem=Aghem
+ak=Akan=Akan
+am=Amharic=አማርኛ
+ar=Arabic=العربية
+ar-001=Modern Standard Arabic=العربية الفصحى الحديثة
+as=Assamese=অসমীয়া
+asa=Asu=Kipare
+ast=Asturian=asturianu
+az=Azerbaijani=azərbaycan
+az-Cyrl==азәрбајҹан
+ba=Bashkir=башҡорт
+bas=Basaa=Ɓàsàa
+be=Belarusian=беларуская
+bem=Bemba=Ichibemba
+bez=Bena=Hibena
+bg=Bulgarian=български
+bgc=Haryanvi=हरियाणवी
+bho=Bhojpuri=भोजपुरी
+blo=Anii=anii kagɩja
+bm=Bambara=bamanakan
+bn=Bangla=বাংলা
+bo=Tibetan=བོད་སྐད་
+br=Breton=brezhoneg
+brx=Bodo=बर’
+bs=Bosnian=bosanski
+bs-Cyrl==босански
+bua=Buriat=буряад
+ca=Catalan=català
+ccp=Chakma=𑄌𑄋𑄴𑄟𑄳𑄦
+ce=Chechen=нохчийн
+ceb=Cebuano=Cebuano
+cgg=Chiga=Rukiga
+chr=Cherokee=ᏣᎳᎩ
+ckb=Central Kurdish=کوردیی ناوەندی
+cs=Czech=čeština
+csw=Swampy Cree=ᓀᐦᐃᓇᐍᐏᐣ
+cv=Chuvash=чӑваш чӗлхи
+cy=Welsh=Cymraeg
+da=Danish=dansk
+dav=Taita=Kitaita
+de=German=Deutsch
+de-AT=Austrian German=Österreichisches Deutsch
+de-CH=Swiss High German=Schweizer Hochdeutsch
+dje=Zarma=Zarmaciine
+doi=Dogri=डोगरी
+dsb=Lower Sorbian=dolnoserbšćina
+dua=Duala=duálá
+dyo=Jola-Fonyi=joola
+dz=Dzongkha=རྫོང་ཁ
+ebu=Embu=Kĩembu
+ee=Ewe=eʋegbe
+el=Greek=Ελληνικά
+en=English=English
+en-AU=Australian English=Australian English
+en-CA=Canadian English=Canadian English
+en-GB=British English=British English
+en-US=American English=American English
+eo=Esperanto=Esperanto
+es=Spanish=español
+es-419=Latin American Spanish=español latinoamericano
+es-ES=European Spanish=español de España
+es-MX=Mexican Spanish=español de México
+et=Estonian=eesti
+eu=Basque=euskara
+ewo=Ewondo=ewondo
+fa=Persian=فارسی
+fa-AF=Dari=دری
+ff=Fula=Pulaar
+ff-Adlm==𞤆𞤵𞤤𞤢𞤪
+fi=Finnish=suomi
+fil=Filipino=Filipino
+fo=Faroese=føroyskt
+fr=French=français
+fr-CA=Canadian French=français canadien
+fr-CH=Swiss French=français suisse
+fur=Friulian=furlan
+fy=Western Frisian=Frysk
+ga=Irish=Gaeilge
+gaa=Ga=Gã
+gd=Scottish Gaelic=Gàidhlig
+gl=Galician=galego
+gsw=Swiss German=Schwiizertüütsch
+gu=Gujarati=ગુજરાતી
+guz=Gusii=Ekegusii
+gv=Manx=Gaelg
+ha=Hausa=Hausa
+haw=Hawaiian=ʻŌlelo Hawaiʻi
+he=Hebrew=עברית
+hi=Hindi=हिन्दी
+hi-Latn=Hindi (Latin)=Hindi (Latin)
+hr=Croatian=hrvatski
+hsb=Upper Sorbian=hornjoserbšćina
+hu=Hungarian=magyar
+hy=Armenian=հայերեն
+ia=Interlingua=interlingua
+id=Indonesian=Indonesia
+ie=Interlingue=Interlingue
+ig=Igbo=Igbo
+ii=Sichuan Yi=ꆈꌠꉙ
+is=Icelandic=íslenska
+it=Italian=italiano
+ja=Japanese=日本語
+jgo=Ngomba=Ndaꞌa
+jmc=Machame=Kimachame
+jv=Javanese=Jawa
+ka=Georgian=ქართული
+kab=Kabyle=Taqbaylit
+kam=Kamba=Kikamba
+kde=Makonde=Chimakonde
+kea=Kabuverdianu=kabuverdianu
+kgp=Kaingang=kanhgág
+khq=Koyra Chiini=Koyra ciini
+ki=Kikuyu=Gikuyu
+kk=Kazakh=қазақ тілі
+kk-Arab==قازاق ءتىلى (توتە)
+kkj=Kako=kakɔ
+kl=Kalaallisut=kalaallisut
+kln=Kalenjin=Kalenjin
+km=Khmer=ខ្មែរ
+kn=Kannada=ಕನ್ನಡ
+ko=Korean=한국어
+kok=Konkani=कोंकणी
+kok-Latn==Konknni
+ks=Kashmiri=کٲشُر
+ks-Deva==कॉशुर
+ksb=Shambala=Kishambaa
+ksf=Bafia=rikpa
+ksh=Colognian=Kölsch
+ku=Kurdish=kurdî (kurmancî)
+kw=Cornish=kernewek
+kxv=Kuvi=kuvi
+kxv-Deva==कुवि
+kxv-Orya==କୁୱି
+kxv-Telu==కువి
+ky=Kyrgyz=кыргызча
+lag=Langi=Kɨlaangi
+lb=Luxembourgish=Lëtzebuergesch
+lg=Ganda=Luganda
+lij=Ligurian=ligure
+lkt=Lakota=Lakȟólʼiyapi
+lmo=Lombard=Lombard
+ln=Lingala=lingála
+lo=Lao=ລາວ
+lrc=Northern Luri=لۊری شومالی
+lt=Lithuanian=lietuvių
+lu=Luba-Katanga=Tshiluba
+luo=Luo=Dholuo
+luy=Luyia=Luluhia
+lv=Latvian=latviešu
+mai=Maithili=मैथिली
+mas=Masai=Maa
+mer=Meru=Kĩmĩrũ
+mfe=Morisyen=kreol morisien
+mg=Malagasy=Malagasy
+mgh=Makhuwa-Meetto=Makua
+mgo=Metaʼ=metaʼ
+mi=Māori=Māori
+mk=Macedonian=македонски
+ml=Malayalam=മലയാളം
+mn=Mongolian=монгол
+mni=Manipuri=মৈতৈলোন্
+mr=Marathi=मराठी
+ms=Malay=Melayu
+mt=Maltese=Malti
+mua=Mundang=MUNDAŊ
+my=Burmese=မြန်မာ
+mzn=Mazanderani=مازرونی
+naq=Nama=Khoekhoegowab
+nb=Norwegian Bokmål=norsk bokmål
+nd=North Ndebele=isiNdebele
+nds=Low German=Neddersass’sch
+nds-NL=Low Saxon=
+ne=Nepali=नेपाली
+nl=Dutch=Nederlands
+nl-BE=Flemish=Vlaams
+nmg=Kwasio=
+nn=Norwegian Nynorsk=norsk nynorsk
+nnh=Ngiemboon=Shwóŋò ngiembɔɔn
+no=Norwegian=norsk
+nqo=N’Ko=ߒߞߏ
+nso=Northern Sotho=Sesotho sa Leboa
+nus=Nuer=Thok Nath
+nyn=Nyankole=Runyankore
+oc=Occitan=occitan
+om=Oromo=Oromoo
+or=Odia=ଓଡ଼ିଆ
+os=Ossetic=ирон
+pa=Punjabi=ਪੰਜਾਬੀ
+pa-Arab==پنجابی
+pcm=Nigerian Pidgin=Naijíriá Píjin
+pl=Polish=polski
+pms=Piedmontese=piemontèis
+prg=Prussian=prūsiskan
+ps=Pashto=پښتو
+pt=Portuguese=português
+pt-BR=Brazilian Portuguese=
+pt-PT=European Portuguese=português europeu
+qu=Quechua=Runasimi
+raj=Rajasthani=राजस्थानी
+rm=Romansh=rumantsch
+rn=Rundi=Ikirundi
+ro=Romanian=română
+ro-MD=Moldavian=
+rof=Rombo=Kihorombo
+ru=Russian=русский
+rw=Kinyarwanda=Ikinyarwanda
+rwk=Rwa=Kiruwa
+sa=Sanskrit=संस्कृत भाषा
+sah=Yakut=саха тыла
+saq=Samburu=Kisampur
+sat=Santali=ᱥᱟᱱᱛᱟᱲᱤ
+sbp=Sangu=Ishisangu
+sc=Sardinian=sardu
+scn=Sicilian=sicilianu
+sd=Sindhi=سنڌي
+sd-Deva==सिन्धी
+se=Northern Sami=davvisámegiella
+seh=Sena=sena
+ses=Koyraboro Senni=Koyraboro senni
+sg=Sango=Sängö
+shi=Tachelhit=ⵜⴰⵛⵍⵃⵉⵜ
+shi-Latn==Tashelḥiyt
+shn=Shan=တႆး
+si=Sinhala=සිංහල
+sk=Slovak=slovenčina
+sl=Slovenian=slovenščina
+smn=Inari Sami=anarâškielâ
+sn=Shona=chiShona
+so=Somali=Soomaali
+sq=Albanian=shqip
+sr=Serbian=српски
+sr-Latn==srpski
+st=Southern Sotho=Sesotho
+su=Sundanese=Basa Sunda
+sv=Swedish=svenska
+sw=Swahili=Kiswahili
+sw-CD=Congo Swahili=
+syr=Syriac=ܣܘܪܝܝܐ
+szl=Silesian=ślōnski
+ta=Tamil=தமிழ்
+te=Telugu=తెలుగు
+teo=Teso=Kiteso
+tg=Tajik=тоҷикӣ
+th=Thai=ไทย
+ti=Tigrinya=ትግርኛ
+tk=Turkmen=türkmen dili
+tn=Tswana=Setswana
+to=Tongan=lea fakatonga
+tok=Toki Pona=toki pona
+tr=Turkish=Türkçe
+tt=Tatar=татар
+twq=Tasawaq=Tasawaq senni
+tyv=Tuvinian=Тыва
+tzm=Central Atlas Tamazight=Tamaziɣt n laṭlaṣ
+ug=Uyghur=ئۇيغۇرچە
+uk=Ukrainian=українська
+ur=Urdu=اردو
+uz=Uzbek=o‘zbek
+uz-Arab==اوزبیک
+uz-Cyrl==ўзбекча
+vai=Vai=ꕙꔤ
+vai-Latn==Vai
+vec=Venetian=veneto
+vi=Vietnamese=Tiếng Việt
+vmw=Makhuwa=emakhuwa
+vun=Vunjo=Kyivunjo
+wae=Walser=Walser
+wo=Wolof=Wolof
+xh=Xhosa=IsiXhosa
+xnr=Kangri=कांगड़ी
+xog=Soga=Olusoga
+yav=Yangben=nuasue
+yi=Yiddish=ייִדיש
+yo=Yoruba=Èdè Yorùbá
+yrl=Nheengatu=nheẽgatu
+yrl-CO==ñengatú
+yrl-VE==ñengatú
+yue=Cantonese=粵語
+yue-Hans==粤语
+za=Zhuang=Vahcuengh
+zgh=Standard Moroccan Tamazight=ⵜⴰⵎⴰⵣⵉⵖⵜ
+zh=Chinese=中文
+zh-Hans=Simplified Chinese=简体中文
+zh-Hant=Traditional Chinese=繁體中文
+zu=Zulu=isiZulu
+aa=Afar=
+ab=Abkhazian=Аԥсшәа
+ace=Acehnese=
+ach=Acoli=
+ada=Adangme=
+ady=Adyghe=
+ae=Avestan=
+aeb=Tunisian Arabic=
+afh=Afrihili=
+ain=Ainu=
+akk=Akkadian=
+akz=Alabama=
+ale=Aleut=
+aln=Gheg Albanian=
+alt=Southern Altai=
+an=Aragonese=aragonés
+ang=Old English=
+ann=Obolo=Obolo
+anp=Angika=
+arc=Aramaic=
+arn=Mapuche=Mapudungun
+aro=Araona=
+arp=Arapaho=
+arq=Algerian Arabic=
+arw=Arawak=
+ary=Moroccan Arabic=
+arz=Egyptian Arabic=
+ase=American Sign Language=
+atj=Atikamekw=
+av=Avaric=
+avk=Kotava=
+awa=Awadhi=
+ay=Aymara=
+bal=Baluchi=بلۆچی
+ban=Balinese=
+bar=Bavarian=
+bax=Bamun=
+bbc=Batak Toba=
+bbj=Ghomala=
+bej=Beja=
+bew=Betawi=
+bfd=Bafut=
+bfq=Badaga=
+bgn=Western Balochi=بلوچی (رخشانی)
+bi=Bislama=
+bik=Bikol=
+bin=Bini=
+bjn=Banjar=
+bkm=Kom=
+bla=Siksiká=
+blt=Tai Dam=ꪼꪕꪒꪾ
+bpy=Bishnupriya=
+bqi=Bakhtiari=
+bra=Braj=
+brh=Brahui=
+bss=Akoose=Akoose
+bug=Buginese=
+bum=Bulu=
+byn=Blin=
+byv=Medumba=
+cad=Caddo=
+car=Carib=
+cay=Cayuga=
+cch=Atsam=Atsam
+ch=Chamorro=
+chb=Chibcha=
+chg=Chagatai=
+chk=Chuukese=
+chm=Mari=
+chn=Chinook Jargon=
+cho=Choctaw=Chahta
+chp=Chipewyan=
+chy=Cheyenne=
+cic=Chickasaw=Chikashshanompaʼ
+clc=Chilcotin=
+co=Corsican=corsu
+cop=Coptic=
+cps=Capiznon=
+cr=Cree=
+crg=Michif=
+crh=Crimean Tatar=
+crj=Southern East Cree=
+crk=Plains Cree=
+crl=Northern East Cree=
+crm=Moose Cree=
+crr=Carolina Algonquian=
+crs=Seselwa Creole French=
+csb=Kashubian=
+cu=Church Slavic=
+dak=Dakota=
+dar=Dargwa=
+del=Delaware=
+den=Slave=
+dgr=Dogrib=
+din=Dinka=
+dtp=Central Dusun=
+dum=Middle Dutch=
+dv=Divehi=
+dyu=Dyula=
+dzg=Dazaga=
+efi=Efik=
+egl=Emilian=
+egy=Ancient Egyptian=
+eka=Ekajuk=
+elx=Elamite=
+enm=Middle English=
+esu=Central Yupik=
+ext=Extremaduran=
+fan=Fang=
+fit=Tornedalen Finnish=
+fj=Fijian=
+fon=Fon=
+frc=Cajun French=
+frm=Middle French=
+fro=Old French=
+frp=Arpitan=
+frr=Northern Frisian=Nordfriisk
+frs=Eastern Frisian=
+gag=Gagauz=
+gan=Gan Chinese=
+gay=Gayo=
+gba=Gbaya=
+gbz=Zoroastrian Dari=
+gez=Geez=
+gil=Gilbertese=
+glk=Gilaki=
+gmh=Middle High German=
+gn=Guarani=avañe’ẽ
+goh=Old High German=
+gon=Gondi=
+gor=Gorontalo=
+got=Gothic=
+grb=Grebo=
+grc=Ancient Greek=
+guc=Wayuu=
+gur=Frafra=
+gwi=Gwichʼin=
+hai=Haida=
+hak=Hakka Chinese=
+hax=Southern Haida=
+hif=Fiji Hindi=
+hil=Hiligaynon=
+hit=Hittite=
+hmn=Hmong=
+hnj=Hmong Njua=𞄀𞄄𞄰𞄩𞄍𞄜𞄰
+ho=Hiri Motu=
+hsn=Xiang Chinese=
+ht=Haitian Creole=Kreyòl Ayisyen
+hup=Hupa=
+hur=Halkomelem=
+hz=Herero=
+iba=Iban=
+ibb=Ibibio=
+ik=Inupiaq=
+ikt=Western Canadian Inuktitut=
+ilo=Iloko=
+inh=Ingush=
+io=Ido=Ido
+iu=Inuktitut=
+izh=Ingrian=
+jam=Jamaican Creole English=
+jbo=Lojban=la .lojban.
+jpr=Judeo-Persian=
+jrb=Judeo-Arabic=
+jut=Jutish=
+kaa=Kara-Kalpak=қарақалпақша
+kac=Kachin=
+kaj=Jju=Kaje
+kaw=Kawi=
+kbd=Kabardian=
+kbl=Kanembu=
+kcg=Tyap=Katab
+kek=Qʼeqchiʼ=Qʼeqchiʼ
+ken=Kenyang=Kɛnyaŋ
+kfo=Koro=
+kg=Kongo=
+kha=Khasi=
+kho=Khotanese=
+khw=Khowar=
+kiu=Kirmanjki=
+kj=Kuanyama=
+kmb=Kimbundu=
+koi=Komi-Permyak=
+kos=Kosraean=
+kpe=Kpelle=Kpɛlɛɛ
+kr=Kanuri=
+krc=Karachay-Balkar=
+kri=Krio=
+krj=Kinaray-a=
+krl=Karelian=
+kru=Kurukh=
+kum=Kumyk=
+kut=Kutenai=
+kv=Komi=
+kwk=Kwakʼwala=
+la=Latin=
+lad=Ladino=
+lah=Western Panjabi=
+lam=Lamba=
+lez=Lezghian=
+lfn=Lingua Franca Nova=
+li=Limburgish=
+lil=Lillooet=
+liv=Livonian=
+lol=Mongo=
+lou=Louisiana Creole=
+loz=Lozi=
+lsm=Saamia=
+ltg=Latgalian=
+lua=Luba-Lulua=
+lui=Luiseno=
+lun=Lunda=
+lus=Mizo=
+lzh=Literary Chinese=
+lzz=Laz=
+mad=Madurese=
+maf=Mafa=
+mag=Magahi=
+mak=Makasar=
+man=Mandingo=
+mde=Maba=
+mdf=Moksha=мокшень кяль
+mdr=Mandar=
+men=Mende=
+mga=Middle Irish=
+mh=Marshallese=
+mic=Mi'kmaw=Lʼnuiʼsuti
+min=Minangkabau=
+mnc=Manchu=
+moe=Innu-aimun=
+moh=Mohawk=Kanienʼkéha
+mos=Mossi=
+mrj=Western Mari=
+mus=Muscogee=Mvskoke
+mwl=Mirandese=
+mwr=Marwari=
+mwv=Mentawai=
+mye=Myene=
+myv=Erzya=эрзянь кель
+na=Nauru=
+nan=Min Nan Chinese=
+nap=Neapolitan=
+new=Newari=
+ng=Ndonga=
+nia=Nias=
+niu=Niuean=
+njo=Ao Naga=
+nog=Nogai=
+non=Old Norse=
+nov=Novial=
+nr=South Ndebele=
+nv=Navajo=Diné Bizaad
+nwc=Classical Newari=
+ny=Nyanja=Nyanja
+nym=Nyamwezi=
+nyo=Nyoro=
+nzi=Nzima=
+oj=Ojibwa=
+ojb=Northwestern Ojibwa=
+ojc=Central Ojibwa=
+ojs=Oji-Cree=
+ojw=Western Ojibwa=
+oka=Okanagan=n̓səl̓xcin̓
+osa=Osage=𐓏𐓘𐓻𐓘𐓻𐓟
+ota=Ottoman Turkish=
+pag=Pangasinan=
+pal=Pahlavi=
+pam=Pampanga=
+pap=Papiamento=Papiamentu
+pau=Palauan=
+pcd=Picard=
+pdc=Pennsylvania German=
+pdt=Plautdietsch=
+peo=Old Persian=
+pfl=Palatine German=
+phn=Phoenician=
+pi=Pali=
+pis=Pijin=Pijin
+pnt=Pontic=
+pon=Pohnpeian=
+pqm=Maliseet-Passamaquoddy=
+pro=Old Provençal=
+quc=Kʼicheʼ=Kʼicheʼ
+qug=Chimborazo Highland Quichua=
+rap=Rapanui=
+rar=Rarotongan=
+rgn=Romagnol=
+rhg=Rohingya=𐴌𐴗𐴥𐴝𐴙𐴚𐴒𐴙𐴝
+rif=Riffian=Tarifit
+rom=Romany=
+rtm=Rotuman=
+rue=Rusyn=
+rug=Roviana=
+rup=Aromanian=
+sad=Sandawe=
+sam=Samaritan Aramaic=
+sas=Sasak=
+saz=Sourashtra=
+sba=Ngambay=
+sco=Scots=
+sdc=Sassarese Sardinian=
+sdh=Southern Kurdish=کوردی خوارگ
+see=Seneca=
+sei=Seri=
+sel=Selkup=
+sga=Old Irish=
+sgs=Samogitian=
+shu=Chadian Arabic=
+sid=Sidamo=
+slh=Southern Lushootseed=
+sli=Lower Silesian=
+sly=Selayar=
+sm=Samoan=
+sma=Southern Sami=Åarjelsaemien gïele
+smj=Lule Sami=julevsámegiella
+sms=Skolt Sami=sääʹmǩiõll
+snk=Soninke=
+sog=Sogdien=
+srn=Sranan Tongo=
+srr=Serer=
+ss=Swati=siSwati
+ssy=Saho=Saho
+stq=Saterland Frisian=
+str=Straits Salish=
+suk=Sukuma=
+sus=Susu=
+sux=Sumerian=
+swb=Comorian=
+syc=Classical Syriac=
+tce=Southern Tutchone=
+tcy=Tulu=
+tem=Timne=
+ter=Tereno=
+tet=Tetum=
+tgx=Tagish=
+tht=Tahltan=
+tig=Tigre=
+tiv=Tiv=
+tkl=Tokelauan=
+tkr=Tsakhur=
+tlh=Klingon=
+tli=Tlingit=
+tly=Talysh=
+tmh=Tamashek=
+tog=Nyasa Tonga=
+tpi=Tok Pisin=Tok Pisin
+tru=Turoyo=
+trv=Taroko=patas Taroko
+trw=Torwali=توروالی
+ts=Tsonga=
+tsd=Tsakonian=
+tsi=Tsimshian=
+ttm=Northern Tutchone=
+ttt=Muslim Tat=
+tum=Tumbuka=
+tvl=Tuvalu=
+ty=Tahitian=
+udm=Udmurt=
+uga=Ugaritic=
+umb=Umbundu=
+ve=Venda=
+vep=Veps=
+vls=West Flemish=
+vmf=Main-Franconian=
+vo=Volapük=
+vot=Votic=
+vro=Võro=
+wa=Walloon=walon
+wal=Wolaytta=
+war=Waray=
+was=Washo=
+wbp=Warlpiri=Warlpiri
+wuu=Wu Chinese=
+xal=Kalmyk=
+xmf=Mingrelian=
+yao=Yao=
+yap=Yapese=
+ybb=Yemba=
+zap=Zapotec=
+zbl=Blissymbols=
+zea=Zeelandic=
+zen=Zenaga=
+zun=Zuni=
+zza=Zaza=
+ars=Najdi Arabic=اللهجة النجدية
+sr-ME=Montenegrin=

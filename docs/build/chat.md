@@ -6,7 +6,7 @@ order: 28
 
 To add a chat to your website, you run the agent on your own server and design the page yourself. `decorum-ai/chat` is
 the server side, `decorum-ai/client` connects the page to it, and there's a hook for React. [Example
-21](../../typescript/examples/21-web-chat) is a complete page that you can try.
+21](../../adapters/typescript/examples/21-web-chat) is a complete page that you can try.
 
 ## The server
 

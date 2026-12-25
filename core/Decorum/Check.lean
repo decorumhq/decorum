@@ -18,6 +18,175 @@ def circular (a : Agent) : Nat → List String → String → Bool
       || ((a.find name).map fun f => f.needed.any fun fact =>
             circular a fuel (name :: path) fact).getD false
 
+/-- Whether following the needs of `names` leads to something in `path`, or doesn't end within `fuel` levels. This
+goes through all names of a level at once. -/
+def Agent.returns (a : Agent) (path : List String) : Nat → List String → Bool
+  | 0, names => !names.isEmpty
+  | fuel + 1, names =>
+    if names.isEmpty then false else
+    (names.any fun n => path.contains n) || a.returns path fuel (unseen [] (names.flatMap fun n => a.neededBy n))
+
+def circularFast (a : Agent) (fuel : Nat) (path : List String) (name : String) : Bool :=
+  a.returns path fuel [name]
+
+theorem Agent.returns_any (a : Agent) (path : List String) : ∀ (fuel : Nat) (names : List String),
+    a.returns path fuel names = names.any fun n => a.returns path fuel [n]
+  | 0, names => by cases names <;> simp [Agent.returns]
+  | fuel + 1, names => by
+    rw [Bool.eq_iff_iff]
+    cases names with
+    | nil => simp [Agent.returns]
+    | cons x names =>
+      simp only [Agent.returns, List.isEmpty_cons, Bool.false_eq_true, ite_false, List.any_eq_true, Bool.or_eq_true]
+      constructor
+      · rintro (⟨n, hn, h⟩ | h)
+        · exact ⟨n, hn, .inl ⟨n, by simp, h⟩⟩
+        · rw [Agent.returns_any, List.any_eq_true] at h
+          obtain ⟨m, hm, h⟩ := h
+          obtain ⟨n, hn, hm⟩ := List.mem_flatMap.mp (mem_unseen.mp hm).1
+          refine ⟨n, hn, .inr ?_⟩
+          rw [Agent.returns_any, List.any_eq_true]
+          exact ⟨m, mem_unseen.mpr (by simpa using hm), h⟩
+      · rintro ⟨n, hn, ⟨m, hm, h⟩ | h⟩
+        · exact .inl ⟨n, hn, by simpa [List.mem_singleton.mp hm] using h⟩
+        · right
+          rw [Agent.returns_any, List.any_eq_true] at h ⊢
+          obtain ⟨m, hm, h⟩ := h
+          exact ⟨m, mem_unseen.mpr ⟨List.mem_flatMap.mpr ⟨n, hn, by simpa [mem_unseen] using hm⟩, by simp⟩, h⟩
+
+theorem Agent.returns_succ {a : Agent} {path : List String} {fuel : Nat} {name : String} :
+    a.returns path (fuel + 1) [name] = true ↔ name ∈ path ∨ ∃ n ∈ a.neededBy name, a.returns path fuel [n] = true := by
+  rw [Agent.returns, a.returns_any path fuel]
+  simp [mem_unseen]
+
+/-- Needs go on forever if each of these names needs another one of them. -/
+theorem Agent.returns_forever {a : Agent} {path : List String} {some : String → Prop}
+    (h : ∀ x, some x → ∃ n ∈ a.neededBy x, some n) : ∀ (fuel : Nat) {name : String}, some name → a.returns path fuel [name] = true
+  | 0, _, _ => rfl
+  | fuel + 1, _, hx => by
+    obtain ⟨n, hn, h'⟩ := h _ hx
+    exact Agent.returns_succ.mpr (.inr ⟨n, hn, Agent.returns_forever h fuel h'⟩)
+
+/-- If there's a need for something in `z :: path`, it's for something in `path` or for `z`. -/
+theorem Agent.returns_cons {a : Agent} {path : List String} {z : String} : ∀ {fuel : Nat} {name : String},
+    a.returns (z :: path) fuel [name] = true ↔ a.returns path fuel [name] = true ∨ a.leads fuel name z = true
+  | 0, _ => by simp [Agent.returns]
+  | fuel + 1, name => by
+    simp only [Agent.returns_succ, Agent.leads_succ, List.mem_cons, Agent.returns_cons (fuel := fuel)]
+    constructor
+    · rintro ((h | h) | ⟨n, hn, h | h⟩)
+      · exact .inr (.inl h)
+      · exact .inl (.inl h)
+      · exact .inl (.inr ⟨n, hn, h⟩)
+      · exact .inr (.inr ⟨n, hn, h⟩)
+    · rintro ((h | ⟨n, hn, h⟩) | (h | ⟨n, hn, h⟩))
+      · exact .inl (.inr h)
+      · exact .inr ⟨n, hn, .inl h⟩
+      · exact .inl (.inl h)
+      · exact .inr ⟨n, hn, .inr h⟩
+
+@[csimp] theorem circular_fast : @circular = @circularFast := by
+  funext a fuel path name
+  unfold circularFast
+  induction fuel generalizing path name with
+  | zero => rfl
+  | succ fuel ih =>
+    have spec : circular a (fuel + 1) path name = true ↔ name ∈ path ∨ ∃ n ∈ a.neededBy name, circular a fuel (name :: path) n = true := by
+      cases h : a.find name <;> simp [circular, Agent.neededBy, h]
+    rw [Bool.eq_iff_iff, spec, Agent.returns_succ]
+    simp only [ih, Agent.returns_cons]
+    constructor
+    · rintro (h | ⟨n, hn, h | h⟩)
+      · exact .inl h
+      · exact .inr ⟨n, hn, h⟩
+      · refine .inr ⟨n, hn, Agent.returns_forever (some := fun x => ∃ fuel, a.leads fuel x name = true) ?_ fuel ⟨fuel, h⟩⟩
+        rintro x ⟨fuel, h⟩
+        cases fuel with
+        | zero => simp [Agent.leads] at h
+        | succ fuel =>
+          rcases Agent.leads_succ.mp h with rfl | ⟨m, hm, h⟩
+          · exact ⟨n, hn, _, ‹_›⟩
+          · exact ⟨m, hm, _, h⟩
+    · rintro (h | ⟨n, hn, h⟩)
+      · exact .inl h
+      · exact .inr ⟨n, hn, .inl h⟩
+
+/-- The facts that need themselves, directly or through others, and the ones that need such a fact. -/
+def Agent.circles (a : Agent) : List String :=
+  (a.facts.map fun f => f.name).filter fun name => circular a a.depth [] name
+
+/-- Sorting all facts once is faster than following the needs of each of them. -/
+def Agent.circlesFast (a : Agent) : List String :=
+  let left := a.web.order.left
+  (a.facts.map fun f => f.name).filter fun name => left.any fun x => x.name == name
+
+theorem Agent.sorted_ends {a : Agent} {names : List String} (h : a.web.InOrder names) :
+    ∀ x ∈ names, ∀ fuel, names.length < fuel → a.returns [] fuel [x] = false := by
+  induction h with
+  | nil => simp
+  | @add names z needs sorted mem ready ih =>
+    intro x hx fuel enough
+    simp only [List.length_append, List.length_singleton] at enough
+    rcases List.mem_append.mp hx with hx | hx
+    · exact ih x hx fuel (by omega)
+    · obtain ⟨fuel, rfl⟩ : ∃ n, fuel = n + 2 := ⟨fuel - 2, by omega⟩
+      rw [List.mem_singleton.mp hx, Bool.eq_false_iff, ne_eq, Agent.returns_succ]
+      rintro (h | ⟨n, hn, h⟩)
+      · simp at h
+      · cases known : a.find n with
+        | none => simp [Agent.returns_succ, Agent.neededBy_none known] at h
+        | some f =>
+          have := ih n (ready n (by rw [(Agent.mem_web mem).2]; exact List.mem_filter.mpr ⟨hn, by simp [known]⟩)) (fuel + 1) (by omega)
+          simp [this] at h
+
+@[csimp] theorem Agent.circles_fast : @Agent.circles = @Agent.circlesFast := by
+  funext a
+  refine List.filter_congr fun name hname => ?_
+  rw [circular_fast, circularFast, Bool.eq_iff_iff]
+  have sound := a.web.order_sound
+  constructor
+  · intro h
+    obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hname
+    obtain ⟨needs, mem⟩ : ∃ needs, ⟨f.name, needs⟩ ∈ a.web := ⟨_, List.mem_map.mpr ⟨f, hf, rfl⟩⟩
+    rcases sound.1.all _ mem with here | here | here
+    · have := a.web.order_size
+      rw [Agent.sorted_ends sound.1.sorted _ here _ (by simp only [Agent.web, List.length_map] at this ⊢; unfold Agent.depth; omega)] at h
+      cases h
+    · simp only [List.any_eq_true, beq_iff_eq]; exact ⟨_, here, rfl⟩
+    · simp at here
+  · intro h
+    simp only [List.any_eq_true, beq_iff_eq] at h
+    refine Agent.returns_forever (some := fun name => ∃ x ∈ a.web.order.left, x.name = name) ?_ _ h
+    rintro _ ⟨⟨name, needs⟩, hx, rfl⟩
+    obtain ⟨n, hn, missing⟩ := sound.2 _ hx
+    rw [show needs = _ from (Agent.mem_web (sound.1.known _ (.inl hx))).2] at hn
+    obtain ⟨hn, known⟩ := List.mem_filter.mp hn
+    obtain ⟨f, known⟩ := Option.isSome_iff_exists.mp known
+    obtain ⟨needs, mem⟩ := Agent.web_mem known
+    rcases sound.1.all _ mem with here | here | here
+    · exact absurd here missing
+    · exact ⟨n, hn, _, here, rfl⟩
+    · simp at here
+
+/-- How many facts in a row can need the one before. Some functions of the engine call themselves for each of
+them, and in some languages a program crashes if that goes too deep. With 100, a stack of 256 KB is more than
+enough. -/
+def mostInRow : Nat := 100
+
+/-- For each fact, how many there are in the longest row that ends with it. Facts that need themselves are left
+out. -/
+def Agent.rows (a : Agent) : List (String × Nat) :=
+  a.web.order.names.foldl (fun found name =>
+    (name, 1 + (a.neededBy name).foldl (fun most n =>
+      max most (((found.find? fun x => x.1 == n).map fun x => x.2).getD 0)) 0) :: found) []
+
+/-- The check can't call itself for each fact either, so this goes through them in order. -/
+def rowProblems (a : Agent) : List String :=
+  let (name, row) := a.rows.foldl (fun most x => if most.2 < x.2 then x else most) ("", 0)
+  if row ≤ mostInRow then []
+  else [name ++ " is the last of " ++ toString row ++ " facts in a row that each need the one before. At most "
+    ++ toString mostInRow ++ " in a row are possible"]
+
 /-- The highest trust level that this fact can ever have. -/
 def Fact.best (f : Fact) : Trust :=
   match f.how with
@@ -159,8 +328,7 @@ def Agent.problems (a : Agent) : List String :=
   (twice names).map (fun n => n ++ " is defined more than once")
     ++ (a.can ++ a.always).filterMap (fun n =>
         if names.contains n then none else some (n ++ " doesn't exist"))
-    ++ (if (twice names).isEmpty then a.facts.filterMap (fun f =>
-          if circular a a.depth [] f.name then some (f.name ++ " needs itself") else none) else [])
+    ++ (if (twice names).isEmpty then (a.circles.map fun n => n ++ " needs itself") ++ rowProblems a else [])
     ++ a.facts.flatMap (needProblems a)
     ++ a.facts.flatMap (howProblems a)
     ++ a.facts.flatMap optionProblems

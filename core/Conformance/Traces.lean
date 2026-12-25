@@ -1,5 +1,7 @@
 import Decorum
 import Conformance.Lines
+import Conformance.Random
+import Conformance.Scenes
 
 /-!
 # Random conversations, as JSON lines
@@ -7,54 +9,20 @@ import Conformance.Lines
 `lake exe traces <seed> <agents> <steps>` makes up agents and events and runs `Decorum.step`. A rendered core
 has to reach exactly the same states. Every line is one of
 
-* `{"kind":"prelude", …}`: the results of Lean's own functions for awkward arguments,
-* `{"kind":"defaults", …}`: every structure with only its required fields given,
 * `{"kind":"agent","agent":…,"problems":…}`: a new conversation starts,
 * `{"kind":"resume","agent":…}`: the same conversation continues with another version of its agent,
 * `{"kind":"step","now":…,"event":…,"state":…,"missing":…,"pending":…}`: one step.
 
-Events are chosen by looking at the state, so that most of them make sense. The rest are noise: ids that don't
-exist, notes about unknown facts, results that come twice. The random number generator is in this file, so
-that a seed gives the same result in every version of Lean.
+First come some large agents whose facts need each other in many ways, with a user who answers everything, and the conversations in
+`Scenes.lean`. All other agents are random. Their events are chosen by looking at the state, so that most of them make sense. The rest are
+noise: ids that don't exist, notes about unknown facts, results that come twice.
 -/
 
-open Decorum Conformance
+open Decorum hiding Json
+open Conformance Conformance.Random
 open Lean (Json)
 
 deriving instance Inhabited for Trust, Reading
-
-/-! ## Randomness -/
-
-abbrev Gen := StateM Nat
-
-/-- A number below `n` (0 if `n` is 0). -/
-def below (n : Nat) : Gen Nat := do
-  let x := ((← get) * 6364136223846793005 + 1442695040888963407) % 18446744073709551616
-  set x
-  return if n == 0 then 0 else (x / 4294967296) % n
-
-/-- True in `n` of 100 cases. -/
-def chance (n : Nat) : Gen Bool := return (← below 100) < n
-
-def one [Inhabited α] (xs : List α) : Gen α := return xs[← below xs.length]?.getD default
-
-/-- One of `xs`, or `other` when there is none. -/
-def oneOf (xs : List α) (other : Gen α) : Gen α := do
-  match xs[← below xs.length]? with
-  | some x => return x
-  | none => other
-
-def many (most : Nat) (g : Gen α) : Gen (List α) := do
-  let mut out := []
-  for _ in [0:← below (most + 1)] do out := (← g) :: out
-  return out
-
-def maybe? (percent : Nat) (g : Gen α) : Gen (Option α) := do
-  if ← chance percent then return some (← g) else return none
-
-/-- Some of them, in order. -/
-def some? (percent : Nat) (xs : List α) : Gen (List α) :=
-  xs.filterMapM fun x => do if ← chance percent then return some x else return none
 
 /-! ## Small sets of values, so that the same ones often occur twice, including all the awkward ones -/
 
@@ -208,9 +176,7 @@ def agent : Gen Agent := do
   let wild ← chance 20
   let facts ← if wild then do
       let mut all := []
-      -- Only a few, because the time it takes to plan with circular needs is exponential in the number of
-      -- facts.
-      for _ in [0:1 + (← below 4)] do all := (← one names) :: all
+      for _ in [0:1 + (← below 8)] do all := (← one names) :: all
       all.mapM (wildFact all)
     else do
       let mut facts : List Fact := []
@@ -398,50 +364,98 @@ def later (s : State) (now : Nat) (e : Event) : Gen Nat := do
   | _, 1 | _, 2 => return now
   | _, n => return now + n
 
+/-! ## Large agents
+
+If two facts both need two others, which both need two more, the number of paths doubles with every layer. An engine
+that follows each of them takes seconds for a step. The last agent has as many facts in a row as the check allows, so
+a language that runs out of stack fails here. -/
+
+/-- `deep` layers with `wide` facts each. `needs` says what the facts of a layer need, given the names in the one below
+it and their own position. The facts of the lowest layer are asked for. -/
+def layers (deep wide : Nat) (how : How) (needs : List String → Nat → List (List Way)) : List Fact :=
+  let name (layer i : Nat) := s!"f{layer}x{i}"
+  (List.range deep).flatMap fun layer => (List.range wide).map fun i =>
+    if layer == 0 then { name := name layer i, about := "a", how := .ask }
+    else { name := name layer i, about := "a", how := how,
+           needs := needs ((List.range wide).map (name (layer - 1))) i }
+
+def needsAll (names : List String) : List (List Way) := names.map fun n => [[{ fact := n }]]
+
+/-- In a row, each needing the `back` facts before it. -/
+def row (count back : Nat) (how : How) : List Fact :=
+  (List.range count).map fun i =>
+    { name := s!"f{i}", about := "a", how := if i < back then .ask else how
+      needs := if i < back then [] else needsAll ((List.range back).map fun j => s!"f{i - 1 - j}") }
+
+def tangled : List Agent :=
+  let lookup : How := .run {}
+  let named (facts : List Fact) (goal : String) : Agent := { role := "r", fallback := "Sorry?", facts := facts, can := [goal] }
+  let below := needsAll ["f18x0", "f18x1"]
+  let either (names : List String) (_ : Nat) : List (List Way) := [names.map fun n => [{ fact := n }]]
+  let pairs (names : List String) (_ : Nat) : List (List Way) :=
+    match names with
+    | [a, b, c, d] => [[[{ fact := a }, { fact := b }], [{ fact := c }, { fact := d }]], [[{ fact := b }], [{ fact := c }]]]
+    | _ => []
+  let conditions (names : List String) (i : Nat) : List (List Way) :=
+    match names with
+    | [a, b] =>
+      if i == 0 then [[[{ fact := a, test := .is "1" }]], [[{ fact := b, test := .atMost 10000 }]]]
+      else [[[{ fact := a, test := .is "2" }], [{ fact := b, test := .known }]], [[{ fact := b }]]]
+    | _ => []
+  [ named (layers 19 2 lookup (fun names _ => needsAll names) ++ [
+      { name := "agreed", about := "a", how := .confirm [.words "Shall I?"] false, needs := below },
+      { name := "goal", about := "a", how := .run { act := true }, needs := below ++ needsAll ["agreed"] }]) "goal",
+    named (row 40 2 lookup).reverse "f39",
+    named (layers 20 2 .ask either) "f19x0",
+    named (layers 10 4 lookup pairs) "f9x0",
+    named (layers 10 4 .ask pairs) "f9x0",
+    named (layers 20 2 lookup conditions) "f19x0",
+    named (row 100 1 .ask) "f99" ]
+
+/-- What happens next if the user answers everything and everything works. `none` if there's nothing left to do. -/
+def smoothly (a : Agent) (s : State) : Option Event :=
+  let one : Value := { data := "1", text := "1", number := some 10000 }
+  let left := missing a s
+  match s.runs, s.thought, s.talk.find? fun t => t.hearing == .saying with
+  | r :: _, _, _ => some (.ran r.id (.ok one))
+  | _, some t, _ =>
+    if !t.noted then
+      some (.noted t.id { want := a.can, asked := left, facts := left.map fun x => { fact := x, value := one, quote := "one" } })
+    else if t.question.isSome && t.reading.isNone then some (.read t.id .yes)
+    else some (.thought t.id)
+  | _, _, some t => some (.heard t.id)
+  | _, _, none => if s.known.isEmpty || !left.isEmpty || s.question.isSome then some (.said "one" "one" none) else none
+
 /-! ## Output -/
-
-def defaults : Json := Json.mkObj [
-  ("kind", "defaults"),
-  ("Item", wire ({ data := "d", text := "t" } : Item)),
-  ("Value", wire ({ data := "d", text := "t" } : Value)),
-  ("Need", wire ({ fact := "f" } : Need)),
-  ("Work", wire ({} : Work)),
-  ("Fact", wire ({ name := "n", about := "a", how := .ask } : Fact)),
-  ("Pace", wire ({} : Pace)),
-  ("Agent", wire ({ role := "r", facts := [] } : Agent)),
-  ("Known", wire ({ fact := "f", value := { data := "d", text := "t" }, trust := .heard, since := 0 } : Known)),
-  ("Run", wire ({ id := 0, fact := "f", inputs := [], since := 0 } : Run)),
-  ("Failure", wire ({ id := 0, fact := "f", inputs := [], reason := "r" } : Failure)),
-  ("Turn", wire ({ id := 0, who := .agent, text := "t" } : Turn)),
-  ("Question", wire ({ turn := 0, text := "t", fact := "f", inputs := [] } : Question)),
-  ("Note", wire ({ fact := "f", value := { data := "d", text := "t" } } : Note)),
-  ("Omission", wire ({ fact := "f" } : Omission)),
-  ("Exchange", wire ({ question := "q", reply := "r" } : Exchange)),
-  ("Notes", wire ({} : Notes)),
-  ("Thought", wire ({ id := 0, since := 0 } : Thought)),
-  ("Wording", wire ({ fact := "f" } : Wording)),
-  ("Tongue", wire ({ language := "l" } : Tongue)),
-  ("Lookout", wire ({ id := 0, since := 0 } : Lookout)),
-  ("State", wire ({} : State))]
-
-/-- Test cases for the functions that each language has to supply itself. -/
-def prelude : List Json :=
-  let case (name : String) (args : List Json) (value : Json) : Json :=
-    Json.mkObj [("kind", "prelude"), ("name", name), ("args", Json.arr args.toArray), ("value", value)]
-  let nats := [0, 1, 2, 7, 10, 9007199254740991]
-  let strings := ["", " ", "a", "A", "aa", "aaa", "aba", "ab", "aabaaab", "aab", "İ", "é", "É", "日本", "本", "😀", "a😀b", "$&", "\\n"]
-  (nats.flatMap fun a => nats.flatMap fun b =>
-      [case "div" [wire a, wire b] (wire (a / b)), case "mod" [wire a, wire b] (wire (a % b))])
-    ++ (strings.flatMap fun a => strings.map fun b => case "has" [wire a, wire b] (wire (Text.has a b)))
-    ++ (strings.flatMap fun a => strings.map fun b => case "split" [wire a, wire b] (wire (a.splitOn b)))
-    ++ (nats.map fun n => case "takeSmall" [wire nats, wire n] (wire (nats.takeWhile fun x => x < n)))
 
 def main (args : List String) : IO Unit := do
   let [seed, agents, steps] := (args.filterMap (·.toNat?)) | throw (IO.userError "usage: <seed> <agents> <steps>")
   let out ← IO.getStdout
   let say (j : Json) : IO Unit := out.putStrLn j.compress
-  prelude.forM say
-  say defaults
+  for a in tangled do
+    say (started a)
+    let mut s : State := {}
+    let mut now := 1000
+    for _ in [0:steps] do
+      let some e := if now == 1000 then some .begin else smoothly a s | break
+      now := now + 10
+      s := step a now e s
+      say (stepped a now e s)
+  for scene in scenes do
+    say (started scene.agent)
+    let mut a := scene.agent
+    let mut s : State := {}
+    let mut now := 1000
+    for cue in scene.cues do
+      match cue with
+      | .revise next =>
+        a := next
+        say (resumed a)
+      | .happens after event =>
+        let e := event s
+        now := now + after
+        s := step a now e s
+        say (stepped a now e s)
   let mut g := seed
   for _ in [0:agents] do
     let (first, g') := agent.run g
@@ -455,7 +469,7 @@ def main (args : List String) : IO Unit := do
       g := g₁
       if let some next := next then
         a := next
-        say (Json.mkObj [("kind", "resume"), ("agent", wire a)])
+        say (resumed a)
       let ((now', e), g') := (do let e ← event a s; return (← later s now e, e) : Gen _).run g
       g := g'
       now := now'

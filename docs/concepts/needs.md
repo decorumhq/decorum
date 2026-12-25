@@ -103,8 +103,8 @@ const solution = ask("their solution", { needs: { problem } });
 
 ## Limits
 
-When facts share needs with each other, the number of paths that the engine has to check grows quickly. An agent with
-more than 5,000 of them won't start, because every step would be slow. The error names the fact to look at.
+Any number of facts can share the same needs. But at most 100 facts in a row can each need the one before. An agent with a
+longer row won't start, and the error names the last fact in it.
 
 The check at startup doesn't notice conditions that contradict each other. If an age has to be under 10 and over 20,
 you'll only find out in a conversation.

@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://decorumhq.com/docs">Docs</a> ·
   <a href="https://decorumhq.com/docs/start/quickstart">Quickstart</a> ·
-  <a href="typescript/examples">Examples</a> ·
+  <a href="adapters/typescript/examples">Examples</a> ·
   <a href="docs/guarantees.md">Guarantees</a> ·
   <a href="https://decorumhq.com">Decorum Cloud</a>
 </p>
@@ -148,7 +148,7 @@ npm run dev
 ```
 
 This opens a page where you can talk to the agent and see what the engine is doing. The [quickstart](docs/start/quickstart.md) continues
-from there. There are also 26 [examples](typescript/examples), from a ten-line agent to a small bank, with recorded conversations.
+from there. There are also 26 [examples](adapters/typescript/examples), from a ten-line agent to a small bank, with recorded conversations.
 
 You can test your rules without calling a model. You write what the user says and what the model makes of it, including mistakes:
 

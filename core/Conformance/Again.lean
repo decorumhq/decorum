@@ -8,7 +8,8 @@ import Conformance.Lines
 of lines about them as `traces`.
 -/
 
-open Decorum Conformance
+open Decorum hiding Json
+open Conformance
 open Lean (Json)
 
 partial def main : IO Unit := do
@@ -19,7 +20,7 @@ partial def main : IO Unit := do
     let j ← IO.ofExcept (Json.parse line)
     match j.getObjVal? "agent" with
     | .ok agent =>
-      let a ← IO.ofExcept (read agent)
+      let a ← IO.ofExcept (read Agent "Agent" agent)
       out.putStrLn (started a).compress
       go a {}
     | .error _ =>

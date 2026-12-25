@@ -110,7 +110,7 @@ const form = lookup("the link to the form", {
 
 If you don't set `languages`, the model answers in whatever language the user speaks, and your lines stay in the one you
 wrote them in. For an agent that isn't in English, write your own `fillers` and `fallback`, and use `dateIn` and
-`timeIn`. [Example 15](../../typescript/examples/15-german/agent.ts) is in German.
+`timeIn`. [Example 15](../../adapters/typescript/examples/15-german/agent.ts) is in German.
 
 ## Next
 

@@ -5,7 +5,7 @@ import Decorum.Brief
 
 `step` takes the agent, the time, an event and the state, and returns the next state. The `out` field of that
 state lists what the host has to do. The host is the code around the core, such as
-`typescript/src/conversation.ts`. It plays the words, calls the models, runs the application code, and reports
+`adapters/typescript/src/conversation.ts`. It plays the words, calls the models, runs the application code, and reports
 the results as more events. `step` itself is a pure function.
 
 Every step has three parts:
@@ -489,6 +489,16 @@ whatever can already be done for the other requests. -/
 def agenda (a : Agent) (s : State) : List Todo :=
   (a.always.flatMap fun w => plan a s w) ++ focus a s
     ++ (s.wants.flatMap fun w => plan a s w).filter Todo.isReady
+
+/-- `focus` makes the same plans. -/
+def agendaFast (a : Agent) (s : State) : List Todo :=
+  let plans := s.wants.map fun w => plan a s w
+  (a.always.flatMap fun w => plan a s w) ++ (plans.find? fun way => !way.any Todo.isStuck).getD []
+    ++ (plans.flatMap fun way => way).filter Todo.isReady
+
+@[csimp] theorem agenda_fast : @agenda = @agendaFast := by
+  funext a s
+  simp [agenda, agendaFast, focus, List.flatMap_map]
 
 /-- The steps for everything in `always` that depends on a `watch` fact. They come before everything else,
 even before results that the user hasn't been told yet. -/

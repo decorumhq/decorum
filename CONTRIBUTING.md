@@ -24,22 +24,38 @@ You need Node 24 or later. To work on the core, you also need [Lean](https://lea
 version for you.
 
 ```bash
-git clone https://github.com/decorumhq/decorum && cd decorum/typescript && npm ci
+git clone https://github.com/decorumhq/decorum && cd decorum/adapters/typescript && npm ci
 ```
 
 ```bash
 npm test
 ```
 
-If you've changed something in `core/`, or want to open a pull request, run all checks from the root of the repository:
+Every language has a script that checks its layout and runs its tests, such as `adapters/go/check.sh`. It doesn't need Lean.
+
+If you've changed something in `core/`, or want to open a pull request, run this from the root of the repository:
 
 ```bash
 ./check.sh
 ```
 
-This checks the proofs, generates the TypeScript core, type-checks the code and the docs, and runs the tests. It also compares
-Lean and TypeScript on new random conversations and on the ones from the tests. The first build of the core takes a few
-minutes.
+It checks the proofs and generates the core for every language (`core/check.sh`), and then runs all of those scripts. They also compare each language with Lean on
+new random conversations and on stored ones. The first build of the core takes a few minutes. `./check.sh go` only does it for Go.
+
+If you don't have the tools for a language, you get a message and the rest is checked. CI checks all of them.
+
+| | What you need |
+|---|---|
+| TypeScript | Node 24 or later |
+| Go | Go 1.26 or later |
+| Rust | Rust 1.85 or later, with `rustfmt` and `clippy` |
+| Python | Python 3.11 or later, and `ruff` and `mypy` in the versions that `adapters/python/pyproject.toml` names |
+| Elixir | Elixir 1.20, or 1.18 and later with `LINT=no` |
+| Java | Java 21 or later, and Maven |
+| C++ | CMake 3.21 or later, and a compiler for C++20 |
+
+The layout of the generated code depends on the version of the formatter. If `./check.sh` changes the layout of files that you haven't
+touched, compare your versions with the ones in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ## Project structure
 
@@ -47,10 +63,13 @@ minutes.
 |---|---|
 | `core/Decorum/` | The engine: the definition of an agent, the state, and `step`, which computes the next state |
 | `core/Decorum/Proofs/` | The theorems. [`core/Proofs.lean`](core/Proofs.lean) lists the ones we guarantee |
-| `core/Render/` | Generates TypeScript from the core |
-| `typescript/src/core.ts` | The generated file. Never edit it by hand |
-| `typescript/src/` | Everything around the core: configuration, conversation, models, voice, evals |
-| `typescript/examples/` | Example agents, each with evals and recorded conversations |
+| `core/Render/` | Generates the core in other languages. [`core/Render/README.md`](core/Render/README.md) explains how |
+| `core/Conformance/` | Writes the recordings that every language replays |
+| `conformance/` | Those recordings. [`conformance/README.md`](conformance/README.md) describes them |
+| `adapters/*/…/core/` | The generated files. Never edit them by hand |
+| `adapters/typescript/src/` | Everything around the core: configuration, conversation, models, voice, evals |
+| `adapters/typescript/examples/` | Example agents, each with evals and recorded conversations |
+| `adapters/go/`, `adapters/rust/`, `adapters/python/`, `adapters/elixir/`, `adapters/java/`, `adapters/cpp/` | So far only the generated core, and the program that compares it with Lean |
 | `docs/` | The documentation, which is also published at decorumhq.com/docs |
 
 ## Style
@@ -58,8 +77,8 @@ minutes.
 - Read a file or two before you add to it, and write new code the way the existing code is written.
 - Use comments to explain why something is done, in plain English. Leave out comments that only repeat the code.
 - Where possible, test through the public API: with a scripted model, a user who says something, and a check of the result. See
-  [`typescript/test/stage.ts`](typescript/test/stage.ts).
-- The code in the docs is type-checked. Run `npm run docs` in `typescript/` to do this.
+  [`adapters/typescript/test/stage.ts`](adapters/typescript/test/stage.ts).
+- The code in the docs is type-checked. Run `npm run docs` in `adapters/typescript/` to do this.
 - Tests never call a model. Evals do, and they cost money, so we run them by hand.
 
 ## Pull requests

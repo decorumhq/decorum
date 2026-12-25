@@ -9,46 +9,236 @@ on:
 permissions:
   contents: read
 
+# On Windows, this is the Bash that comes with Git.
+defaults:
+  run:
+    shell: bash
+
+# `lean` writes recordings, and every language replays them with its own check.sh. Only the caches of npm, Maven and Lake are kept. The
+# first two are for downloads, and their keys have the hash of the lockfile or the pom.xml. Lake compares the hash of every file.
 jobs:
-  check:
+  lean:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      # The formatters for the generated code. Its layout depends on the versions of rustfmt, ruff and Elixir, so the jobs below have the same.
+      - run: rustup toolchain install 1.97.1 --profile minimal --component rustfmt && rustup default 1.97.1
+      - uses: actions/setup-go@v7
         with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: typescript/package-lock.json
+          go-version: stable
+          cache: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install ruff==0.12.0
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "29"
+          elixir-version: "1.20"
       # Builds the core and the proofs. The Lean kernel then checks every proof again on its own.
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: core
           leanchecker: true
-      - run: npm ci
-        working-directory: typescript
-      - run: ./check.sh
+      - run: core/check.sh "$RUNNER_TEMP/recordings"
       - name: Generated files are up to date
-        run: git diff --exit-code
-      - name: The built package can be imported
-        run: |
-          npm run build
-          node --input-type=module -e 'const { agent } = await import("decorum-ai"); agent({ role: "x" });
-            for (const part of ["claude", "openai", "gemini", "chat", "client", "react", "node", "twilio", "test", "core"]) await import(`decorum-ai/${part}`);'
-        working-directory: typescript
+        run: test -z "$(git status --porcelain | tee /dev/stderr)" || { git diff; exit 1; }
+      # The TypeScript job runs this on the conversations of its tests.
+      - run: cp core/.lake/build/bin/again "$RUNNER_TEMP/recordings"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: recordings
+          path: ${{ runner.temp }}/recordings
+          if-no-files-found: error
+          retention-days: 7
 
-  # package.json allows any version of Node from 24 on.
-  newest-node:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  typescript:
+    needs: lean
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: "24", lint: "yes" }
+          # package.json allows any version from 24 on.
+          - { os: ubuntu-latest, node: latest, lint: "no" }
+          - { os: macos-latest, node: "24", lint: "no" }
+          - { os: windows-latest, node: "24", lint: "no" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      LINT: ${{ matrix.lint }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: latest
+          node-version: ${{ matrix.node }}
           cache: npm
-          cache-dependency-path: typescript/package-lock.json
-      - run: npm ci
-        working-directory: typescript
-      - run: npm test
-        working-directory: typescript
+          cache-dependency-path: adapters/typescript/package-lock.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: recordings
+          path: recordings
+      - if: runner.os == 'Linux'
+        run: install -D recordings/again core/.lake/build/bin/again
+      - run: adapters/typescript/check.sh "$PWD/recordings/conversations" "$PWD/recordings/fresh" "$PWD/recordings/texts"
+      - name: The built package can be imported
+        run: |
+          npm run build
+          # shellcheck disable=SC2016
+          node --input-type=module -e 'const { agent } = await import("decorum-ai"); agent({ role: "x" });
+            for (const part of ["claude", "openai", "gemini", "chat", "client", "react", "node", "twilio", "test", "core"]) await import(`decorum-ai/${part}`);'
+        working-directory: adapters/typescript
+
+  go:
+    needs: lean
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, go: stable, lint: "yes" }
+          - { os: macos-latest, go: "1.26", lint: "no" }
+          - { os: windows-latest, go: "1.26", lint: "no" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      LINT: ${{ matrix.lint }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: recordings
+          path: recordings
+      - run: adapters/go/check.sh "$PWD/recordings/conversations" "$PWD/recordings/fresh" "$PWD/recordings/texts"
+
+  rust:
+    needs: lean
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, rust: "1.97.1", lint: "yes" }
+          # The oldest version that has to work. Cargo.toml has the same.
+          - { os: ubuntu-latest, rust: "1.85.0", lint: "no" }
+          - { os: macos-latest, rust: stable, lint: "no" }
+          - { os: windows-latest, rust: stable, lint: "no" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      LINT: ${{ matrix.lint }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install ${{ matrix.rust }} --profile minimal --component rustfmt,clippy && rustup default ${{ matrix.rust }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: recordings
+          path: recordings
+      - run: adapters/rust/check.sh "$PWD/recordings/conversations" "$PWD/recordings/fresh" "$PWD/recordings/texts"
+
+  python:
+    needs: lean
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest version that has to work.
+          - { os: ubuntu-latest, python: "3.11", lint: "yes" }
+          - { os: ubuntu-latest, python: "3.14", lint: "no" }
+          - { os: macos-latest, python: "3.14", lint: "no" }
+          - { os: windows-latest, python: "3.14", lint: "no" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      LINT: ${{ matrix.lint }}
+      PYTHON: python
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      # pyproject.toml has the same versions.
+      - if: matrix.lint == 'yes'
+        run: pip install ruff==0.12.0 mypy==1.17.1
+      - uses: actions/download-artifact@v8
+        with:
+          name: recordings
+          path: recordings
+      - run: adapters/python/check.sh "$PWD/recordings/conversations" "$PWD/recordings/fresh" "$PWD/recordings/texts"
+
+  elixir:
+    needs: lean
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { otp: "29", elixir: "1.20", lint: "yes" }
+          # The oldest version that has to work.
+          - { otp: "27", elixir: "1.18", lint: "no" }
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      LINT: ${{ matrix.lint }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ matrix.otp }}
+          elixir-version: ${{ matrix.elixir }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: recordings
+          path: recordings
+      - run: adapters/elixir/check.sh "$PWD/recordings/conversations" "$PWD/recordings/fresh" "$PWD/recordings/texts"
+
+  java:
+    needs: lean
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest version that has to work.
+          - { os: ubuntu-latest, java: "21" }
+          - { os: macos-latest, java: "25" }
+          - { os: windows-latest, java: "25" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+          cache-dependency-path: adapters/java/pom.xml
+      - uses: actions/download-artifact@v8
+        with:
+          name: recordings
+          path: recordings
+      - run: adapters/java/check.sh "$PWD/recordings/conversations" "$PWD/recordings/fresh" "$PWD/recordings/texts"
+
+  cpp:
+    needs: lean
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cxx: g++ }
+          - { os: ubuntu-latest, cxx: clang++ }
+          - { os: macos-latest, cxx: clang++ }
+          # CMake takes MSVC.
+          - { os: windows-latest, cxx: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: recordings
+          path: recordings
+      - run: adapters/cpp/check.sh "$PWD/recordings/conversations" "$PWD/recordings/fresh" "$PWD/recordings/texts"

@@ -287,7 +287,7 @@ parts of ConversationRelay, but the price list doesn't say so. Ask Twilio before
 
 ## Testing without a phone
 
-[Example 22](../../typescript/examples/22-phone-line) is a plumber's phone line, with a transfer. It includes a
+[Example 22](../../adapters/typescript/examples/22-phone-line) is a plumber's phone line, with a transfer. It includes a
 simulated Twilio that calls the webhooks, signs its requests, does what the TwiML says and speaks the WebSocket
 protocol. You need a model for it, but no phone and no account:
 
@@ -298,7 +298,7 @@ node examples/22-phone-line/call.ts
 Type what the caller says, at any time. Digits press keys, `/drop` breaks the connection, and `/bye` hangs up. If you set
 `DECORUM_ON_DUTY=yes`, the plumber on duty takes the call. The other values are `voicemail`, `busy` and `no`.
 
-The [tests](../../typescript/test/phone.test.ts) use the same simulation with its own clock, so a ten-minute call takes
+The [tests](../../adapters/typescript/test/phone.test.ts) use the same simulation with its own clock, so a ten-minute call takes
 a few milliseconds. We built it from Twilio's documentation, and version 0.1 hasn't been tried with anything else yet,
 so call your agent on a real number before other people do. That's also the only way to find out how it sounds, how fast
 it answers and how well it understands people.

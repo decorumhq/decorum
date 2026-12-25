@@ -1,0 +1,124 @@
+{
+  "name": "decorum-ai",
+  "version": "0.1.0",
+  "description": "Conversational AI agents that talk naturally and follow your rules. Chat and voice on one engine with a proved core.",
+  "license": "MIT",
+  "author": "Decorum",
+  "homepage": "https://decorumhq.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/decorumhq/decorum.git",
+    "directory": "adapters/typescript"
+  },
+  "bugs": "https://github.com/decorumhq/decorum/issues",
+  "keywords": [
+    "ai",
+    "agents",
+    "conversational-ai",
+    "voice-agents",
+    "chatbot",
+    "llm",
+    "dialogue",
+    "guardrails",
+    "lean",
+    "formal-verification",
+    "typescript"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "decorum-ai": "dist/cli/main.js",
+    "decorum": "dist/cli/main.js"
+  },
+  "files": [
+    "dist",
+    "templates"
+  ],
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "prepare": "npm run --silent build",
+    "check": "npm run --silent docs && tsc --noEmit && tsc -p tsconfig.page.json",
+    "docs": "node test/docs.ts",
+    "test": "node --import ./test/record.ts --test \"test/**/*.test.ts\" \"examples/**/*.test.ts\"",
+    "render": "cd ../../core && lake exe render typescript",
+    "chat": "node examples/run.ts chat",
+    "evals": "node examples/evals.ts",
+    "web": "node examples/run.ts dev"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.24.0",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "openai": "^7.80.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "typescript": "^7.1.2",
+    "ws": "^8.23.4"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./claude": {
+      "types": "./dist/claude.d.ts",
+      "default": "./dist/claude.js"
+    },
+    "./openai": {
+      "types": "./dist/openai.d.ts",
+      "default": "./dist/openai.js"
+    },
+    "./gemini": {
+      "types": "./dist/gemini.d.ts",
+      "default": "./dist/gemini.js"
+    },
+    "./test": {
+      "types": "./dist/test.d.ts",
+      "default": "./dist/test.js"
+    },
+    "./twilio": {
+      "types": "./dist/twilio/index.d.ts",
+      "default": "./dist/twilio/index.js"
+    },
+    "./chat": {
+      "types": "./dist/chat/index.d.ts",
+      "default": "./dist/chat/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "default": "./dist/react.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    }
+  },
+  "peerDependencies": {
+    "@anthropic-ai/sdk": ">=1.24.0",
+    "openai": ">=7.0.0",
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/sdk": {
+      "optional": true
+    },
+    "openai": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  }
+}

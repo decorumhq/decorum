@@ -3,15 +3,17 @@ import Render.Ir
 /-!
 # From Lean definitions to the IR
 
-`extract root names` reads the elaborated definitions of `names`, follows every reference inside the namespace
-`root`, and returns a `Program`. Anything outside the supported subset is an error that names the definition
-and the construct.
+`extract root names` reads the elaborated definitions of `names`, follows every reference inside the namespace `root`, and
+returns them by file. Anything outside the supported subset is an error that names the definition and the construct.
 
-Neither this file nor the printer for each language is proved correct. The theorems are about the Lean
-definitions, and whether the output does the same is tested by replaying traces.
+This file knows nothing about any language. What it can't translate can't be translated for anyone.
+
+Neither this file nor the printer for each language is proved correct. The theorems are about the Lean definitions, and
+whether the output does the same is tested: see `conformance/README.steps.md`.
 -/
 
 namespace Render
+namespace Extract
 open Lean Meta
 
 structure Context where
@@ -59,6 +61,14 @@ def withVars (xs : Array Expr) (names : Array String) (k : ExtractM α) : Extrac
   withReader (fun c => { c with
     vars := (xs.zip names).foldl (fun m (x, n) => m.insert x.fvarId! n) c.vars }) k
 
+/-- The type that an abbreviation like `Time` stands for. -/
+partial def behind (env : Environment) (t : Expr) : Expr :=
+  match t.consumeMData with
+  | .const n _ => match env.find? n with
+    | some (.defnInfo d) => behind env d.value
+    | _ => t
+  | t => t
+
 partial def toTy (e : Expr) : ExtractM Ty := do
   let e ← instantiateMVars e
   let e := e.consumeMData.headBeta
@@ -74,15 +84,22 @@ partial def toTy (e : Expr) : ExtractM Ty := do
   | (``PUnit, _) => return .unit
   | (``List, #[a]) => return .list (← toTy a)
   | (``Option, #[a]) =>
-    let a ← toTy a
-    if a matches .opt _ then unsupported m!"a nested Option, which `null` cannot represent"
-    return .opt a
+    -- It can also be behind a name, as in `abbrev Maybe := Option Nat`.
+    if (behind (← getEnv) a).isAppOf ``Option then
+      unsupported m!"a nested Option, because `none` and `some none` are both `null` in JSON"
+    return .opt (← toTy a)
   | (``Prod, #[a, b]) => return .pair (← toTy a) (← toTy b)
   | (n, #[]) =>
     unless (← read).root.isPrefixOf n do unsupported m!"the type {e}"
     need n
     return .named n
   | _ => unsupported m!"the type {e}"
+
+/-- The functions of `Decorum.Text.Ops`. -/
+def textOps : List (String × Op) :=
+  [("has", .strContains), ("trim", .strTrim), ("chars", .strChars), ("code", .strCode), ("ofCode", .strOfCode), ("length", .strLength),
+   ("take", .strTake), ("drop", .strDrop), ("pieces", .strPieces), ("tokens", .strTokens), ("quote", .strQuote), ("byte", .strByte),
+   ("sorted", .strSorted)]
 
 /-- The operator for `==` and `=` at a type. -/
 def eqOp (t : Expr) : ExtractM Op := return .eq (← toTy t)
@@ -92,23 +109,25 @@ def updateBase? (fields : List (Name × Expr)) (struct : Name) : Option Expr :=
   fields.findSome? fun (f, v) =>
     if v.isAppOfArity (struct ++ f) 1 then some v.appArg! else none
 
-/-- The type that an abbreviation like `Time` stands for. -/
-def behind (env : Environment) (t : Expr) : Expr :=
-  match t with
-  | .const n _ => match env.find? n with
-    | some (.defnInfo d) => d.value
-    | _ => t
-  | _ => t
-
 mutual
+
+/-- Every language has to be able to write it, and to have exactly this value. -/
+partial def literal (l : Literal) : ExtractM Lit := do
+  match l with
+  | .natVal n =>
+    if n > 9007199254740991 then unsupported m!"the number {n}, because it's larger than 2^53-1"
+    return .nat n
+  | .strVal s =>
+    if s.any fun c => c.toNat < 32 && !(c == '\n' || c == '\t' || c == '\r') then
+      unsupported m!"a control character in a text. Use Text.ofCode"
+    return .str s
 
 partial def toPat (e : Expr) : ExtractM Pat := do
   let e := e.consumeMData
   if let .fvar id := e then
     let some n := (← read).vars.get? id | unsupported m!"the pattern variable {e}"
     return .var n
-  if let some n := e.rawNatLit? then return .lit (.nat n)
-  if let .lit (.strVal s) := e then return .lit (.str s)
+  if let .lit l := e then return .lit (← literal l)
   match e.getAppFnArgs with
   | (``OfNat.ofNat, #[_, n, _]) => toPat n
   | (``Nat.succ, #[n]) => return .succ (← toPat n)
@@ -160,8 +179,7 @@ partial def toCond (p : Expr) : ExtractM Ex := do
   | (``GT.gt, #[t, _, a, b]) => ordered t; return .op .lt [← toEx b, ← toEx a]
   | (``GE.ge, #[t, _, a, b]) => ordered t; return .op .le [← toEx b, ← toEx a]
   | (``Membership.mem, #[t, _, _, l, a]) =>
-    unless (← toTy t) matches .nat | .int | .str | .bool do unsupported m!"membership at {t}"
-    return .op .listContains [← toEx l, ← toEx a]
+    return .op (.listContains (← toTy t)) [← toEx l, ← toEx a]
   | (``True, _) => return .lit (.bool true)
   | (``False, _) => return .lit (.bool false)
   | _ => unsupported m!"the condition {p}"
@@ -186,13 +204,13 @@ partial def toLambda (e : Expr) (arity : Nat) : ExtractM Ex := do
     let tys ← xs.mapM fun x => do toTy (← inferType x)
     withVars xs names do
       let r ← toTy (← inferType b)
-      return .lam (names.zip tys).toList ((← toEx b).hoist r) r
+      return .lam (names.zip tys).toList (← toEx b) r
 
 partial def toMatch (m : MatcherApp) (e : Expr) : ExtractM Ex := do
   unless m.remaining.isEmpty do unsupported m!"a dependent match"
   let result ← toTy (← inferType e)
   let scrutinees ← m.discrs.toList.mapM fun d => return (← toEx d, ← toTy (← inferType d))
-  -- Computed scrutinees get a name, so that no target language evaluates them more than once.
+  -- Computed scrutinees get a name, so that no language evaluates them more than once.
   let mut bindings := #[]
   let mut named := []
   for (s, t) in scrutinees, d in m.discrs.toList do
@@ -221,24 +239,7 @@ partial def toMatch (m : MatcherApp) (e : Expr) : ExtractM Ex := do
       withVars vars names do
         let body ← toEx (alt.beta xs)
         return ((← concl.getAppArgs.toList.mapM toPat).map (prune body), body)
-  -- `match f x with | some y => …` reads best as `const y = f(x); if (y !== null) …`.
-  let mut cols := named
-  let mut arms := arms
-  for (n, _, _) in bindings do
-    let some i := cols.findIdx? (·.1 == .var n) | continue
-    let vars := arms.filterMap fun (ps, _) => match ps[i]? with
-      | some (.some (.var v)) => some v
-      | some (.var v) => some v
-      | _ => none
-    if let [v] := vars then
-      cols := cols.map fun (s, t) => (if s == .var n then .var v else s, t)
-      arms := arms.map fun (ps, b) => (ps.zipIdx.map fun (p, j) =>
-        if j != i then p else match p with
-          | .some (.var _) => .some .any
-          | .var _ => .any
-          | p => p, b)
-      bindings := bindings.map fun (m, t, s) => (if m == n then v else m, t, s)
-  return bindings.foldr (fun (n, t, s) b => .bind n t s b result) (.cases cols arms result)
+  return bindings.foldr (fun (n, t, s) b => .bind n t s b result) (.cases named arms result)
 where
   isPath : Ex → Bool
     | .var _ => true
@@ -262,8 +263,7 @@ where
 partial def toEx (e : Expr) : ExtractM Ex := do
   let e := (← instantiateMVars e).consumeMData.headBeta
   match e with
-  | .lit (.natVal n) => return .lit (.nat n)
-  | .lit (.strVal s) => return .lit (.str s)
+  | .lit l => return .lit (← literal l)
   | .fvar id =>
     let some n := (← read).vars.get? id | unsupported m!"the variable {e}"
     return .var n
@@ -276,14 +276,16 @@ partial def toEx (e : Expr) : ExtractM Ex := do
     withLetDecl n t v fun x => withVar x name do
       let b := b.instantiate1 x
       let result ← toTy (← inferType b)
-      return .bind name t' v' (← toEx b) result
+      let body ← toEx b
+      -- Some languages refuse a variable that nobody uses.
+      return if body.count name == 0 then body else .bind name t' v' body result
   | .proj s i b =>
     let some f := (getStructureFields (← getEnv) s)[i]? | unsupported m!"the projection {e}"
     if s == ``Prod then return .op (if i == 0 then .fst else .snd) [← toEx b]
     return .field (← toEx b) f.toString
   | _ =>
     if let some m ← matchMatcherApp? e then return ← toMatch m e
-    -- `null` can't stand for both `none` and `some none`, so such a value is an error wherever it is.
+    -- An option in an option is an error wherever it is, not only in a type that somebody wrote.
     let t ← whnfR (← inferType e)
     if t.isAppOf ``Option then discard <| toTy t
     toApp e
@@ -309,12 +311,12 @@ partial def toApp (e : Expr) : ExtractM Ex := do
   | (``Bool.false, _) => return .lit (.bool false)
   | (``id, #[_, a]) => toEx a
   -- control
-  | (``ite, #[_, c, _, a, b]) => return .ite (← toCond c) (← toEx a) (← toEx b)
-  | (``cond, #[_, c, a, b]) => return .ite (← toEx c) (← toEx a) (← toEx b)
-  | (``dite, #[_, c, _, a, b]) =>
+  | (``ite, #[t, c, _, a, b]) => return .ite (← toCond c) (← toEx a) (← toEx b) (← toTy t)
+  | (``cond, #[t, c, a, b]) => return .ite (← toEx c) (← toEx a) (← toEx b) (← toTy t)
+  | (``dite, #[t, c, _, a, b]) =>
     let yes ← withLocalDeclD `h c fun h => toEx (a.beta #[h])
     let no ← withLocalDeclD `h (mkNot c) fun h => toEx (b.beta #[h])
-    return .ite (← toCond c) yes no
+    return .ite (← toCond c) yes no (← toTy t)
   | (``Decidable.decide, #[p, _]) => toCond p
   -- booleans and equality
   | (``and, #[a, b]) => op2 .and a b
@@ -337,13 +339,15 @@ partial def toApp (e : Expr) : ExtractM Ex := do
   | (``ToString.toString, #[t, _, a]) => text t a
   | (``String.isEmpty, #[a]) => op1 .strIsEmpty a
   | (``String.intercalate, #[s, l]) => op2 .strJoin l s
+  | (``String.join, #[l]) => return .op .strJoin [← toEx l, .lit (.str "")]
   | (``String.splitOn, #[a, b]) => op2 .strSplit a b
+  | (``String.length, #[a]) => return .op .strLength [← toEx a]
   | (``String.toLower, #[a]) => op1 .strLower a
   -- lists
-  | (``List.nil, _) => return .list []
+  | (``List.nil, #[t]) => return .list (← toTy t) []
   | (``List.cons, #[_, a, l]) =>
     match ← toEx a, ← toEx l with
-    | a, .list es => return .list (a :: es)
+    | a, .list t es => return .list t (a :: es)
     | a, l => return .cons a l
   | (``List.map, #[_, _, f, l]) => withFn .listMap 1 f l
   | (``List.filter, #[_, f, l]) => withFn .listFilter 1 f l
@@ -356,6 +360,7 @@ partial def toApp (e : Expr) : ExtractM Ex := do
   | (``List.takeWhile, #[_, f, l]) => withFn .listTakeWhile 1 f l
   | (``List.foldl, #[_, _, f, z, l]) =>
     return .op .listFoldl [← toEx l, ← toLambda f 2, ← toEx z]
+  | (``List.zip, #[_, _, a, b]) => op2 .listZip a b
   | (``List.length, #[_, l]) => op1 .listLength l
   | (``List.isEmpty, #[_, l]) => op1 .listIsEmpty l
   | (``List.reverse, #[_, l]) => op1 .listReverse l
@@ -364,11 +369,9 @@ partial def toApp (e : Expr) : ExtractM Ex := do
   | (``List.take, #[_, n, l]) => op2 .listTake l n
   | (``List.drop, #[_, n, l]) => op2 .listDrop l n
   | (``List.contains, #[t, _, l, a]) | (``List.elem, #[t, _, a, l]) =>
-    let ty ← toTy t
-    unless ty matches .nat | .int | .str | .bool do unsupported m!"List.contains at {t}"
-    op2 .listContains l a
+    op2 (.listContains (← toTy t)) l a
   -- options
-  | (``Option.none, _) => return .none
+  | (``Option.none, #[t]) => return .none (← toTy t)
   | (``Option.some, #[_, a]) => return .some (← toEx a)
   | (``Option.isSome, #[_, a]) => op1 .optIsSome a
   | (``Option.isNone, #[_, a]) => op1 .optIsNone a
@@ -401,10 +404,12 @@ where
       -- A local function applied to arguments.
       let .fvar _ := e.getAppFn | unsupported m!"{e}"
       return .apply (← toEx e.getAppFn) (← e.getAppArgs.toList.mapM toEx)
-    -- `String.contains` with a string pattern and `String.trimAscii` go through the core's own
-    -- wrappers, whose implementation each language supplies.
-    if n == (← read).root ++ `Text ++ `has then return .op .strContains (← args.toList.mapM toEx)
-    if n == (← read).root ++ `Text ++ `trim then return .op .strTrim (← args.toList.mapM toEx)
+    -- The operations of `Decorum.Text.Ops`, which each language writes itself.
+    if n.getPrefix == (← read).root ++ `Text then
+      if let some o := textOps.lookup n.getString! then
+        let arity ← forallTelescope (← getConstInfo n).type fun xs _ => return xs.size
+        if args.size < arity then return ← toLambda e (arity - args.size)
+        return .op o (← args.toList.mapM toEx)
     unless (← read).root.isPrefixOf n do unsupported m!"{n} is not in the renderable subset, in {e}"
     if let some (.ctorInfo c) := env.find? n then
       if args.size < c.numParams + c.numFields then return ← toLambda e (c.numParams + c.numFields - args.size)
@@ -450,6 +455,38 @@ def defaultOf (struct field : Name) : ExtractM (Option Ex) := do
     let body := if body.isAppOfArity ``id 2 then body.appArg! else body
     return some (← toEx body)
 
+/-- What to call a parameter without a name, as in `def f : Event → Bool | .begin => …`. -/
+def nameless : Ty → Name
+  | .named n => .mkSimple n.getString!.decapitalize
+  | .str => `text
+  | .nat | .int => `n
+  | .list t => match nameless t with | .str _ s => .mkSimple (s ++ "s") | n => n
+  | .opt t => nameless t
+  | _ => `x
+
+/-- Position in the sources, so that the output reads in the order the core was written. -/
+def position (n : Name) : MetaM (Nat × Nat) := do
+  let env ← getEnv
+  let line := (← findDeclarationRanges? n).map (·.range.pos.line) |>.getD 0
+  return ((env.getModuleIdxFor? n).map (·.toNat) |>.getD 0, line)
+
+/-- A `@[csimp]` theorem of the core that says that `n` is the same as a faster definition. -/
+def faster? (n : Name) : ExtractM (Option Compiler.CSimp.Entry) := do
+  let entry? := (Compiler.CSimp.ext.getState (← getEnv)).map.find? n
+  let root := (← read).root
+  return entry?.filter fun e => root.isPrefixOf e.thmName
+
+/-- The definition to print for `n`. The output keeps the name `n`. As in Lean, a theorem only counts for what comes after it. If
+something used `n` before that, the output could call itself forever, so that's an error. -/
+def source (n : Name) : ExtractM Name := do
+  let of := (← faster? n).map (·.toDeclName) |>.getD n
+  for used in (← getConstInfo of).getUsedConstantsAsSet do
+    if let some e ← faster? used then
+      let (a, b) := (← position e.thmName, ← position of)
+      unless a.1 < b.1 || (a.1 == b.1 && a.2 < b.2) do
+        unsupported m!"{of} uses {used} before the theorem {e.thmName} about its faster version"
+  return of
+
 def toDecl (n : Name) : ExtractM Decl := withReader ({ · with current := n }) do
   modify ({ · with used := {} })
   let env ← getEnv
@@ -476,33 +513,32 @@ def toDecl (n : Name) : ExtractM Decl := withReader ({ · with current := n }) d
   | .defnInfo d =>
     if d.type.isSort then
       return .alias n doc (← toTy d.value)
-    let some eqn ← getUnfoldEqnFor? n (nonRec := true) | unsupported m!"it has no unfolding equation"
+    let some eqn ← getUnfoldEqnFor? (← source n) (nonRec := true) | unsupported m!"it has no unfolding equation"
     forallTelescope (← getConstInfo eqn).type fun _ body => do
       let some (_, lhs, rhs) := body.eq? | unsupported m!"an unexpected unfolding equation"
       let xs := lhs.getAppArgs
-      let names ← xs.mapM fun x => do fresh (← x.fvarId!.getUserName)
       let tys ← xs.mapM fun x => do toTy (← inferType x)
+      let names ← (xs.zip tys).mapM fun (x, t) => do
+        let name ← x.fvarId!.getUserName
+        fresh (if name.hasMacroScopes then nameless t else name)
       withVars xs names do
         let result ← toTy (← inferType rhs)
-        let value := (← toEx rhs).hoist result
+        let value ← toEx rhs
         if xs.isEmpty then return .const n doc result value
         return .func n doc (names.zip tys).toList result value
   | _ => unsupported m!"it is neither a type nor a definition"
 
-/-- Position in the sources, so that the output reads in the order the core was written. -/
-def position (n : Name) : MetaM (Nat × Nat) := do
-  let env ← getEnv
-  let line := (← findDeclarationRanges? n).map (·.range.pos.line) |>.getD 0
-  return ((env.getModuleIdxFor? n).map (·.toNat) |>.getD 0, line)
+/-- The comment at the top of a file. -/
+def headOf (module : Name) : MetaM (Option String) := do
+  return ((getModuleDoc? (← getEnv) module).bind (·[0]?)).map fun d => d.doc.trimAscii.toString
 
-def isType : Decl → Bool
-  | .func .. | .const .. => false
-  | _ => true
+end Extract
 
-/-- Translates `roots` and everything they use inside the namespace `root`. -/
-partial def extract (root : Name) (roots : List Name) : MetaM Program := do
+open Lean Extract in
+/-- Translates `names` and everything they use inside the namespace `root`. -/
+partial def extract (root : Name) (names : List Name) : MetaM (List File) := do
   let run : ExtractM (Array Decl) := do
-    roots.forM need
+    names.forM need
     let mut out := #[]
     let mut i := 0
     while i < (← get).queue.size do
@@ -511,8 +547,15 @@ partial def extract (root : Name) (roots : List Name) : MetaM Program := do
     return out
   let decls ← (run.run { root }).run' {}
   let keyed ← decls.mapM fun d => return (← position d.name, d)
-  let sorted := keyed.qsort (fun a b => a.1.1 < b.1.1 || (a.1.1 == b.1.1 && a.1.2 < b.1.2))
-  let decls := sorted.toList.map (·.2)
-  return { types := decls.filter isType, functions := decls.filter (!isType ·) }
+  let sorted := keyed.qsort fun ((m, l), _) ((m', l'), _) => m < m' || (m == m' && l < l')
+  let mut files := #[]
+  for ((m, _), d) in sorted do
+    let module := (← getEnv).header.moduleNames[m]!
+    match files.back? with
+    | some (f : File) =>
+      if f.module == module then files := files.pop.push { f with decls := f.decls ++ [d] }
+      else files := files.push { module, doc := ← headOf module, decls := [d] }
+    | none => files := files.push { module, doc := ← headOf module, decls := [d] }
+  return files.toList
 
 end Render

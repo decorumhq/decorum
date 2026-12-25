@@ -6,3 +6,19 @@ from-docs/
 .DS_Store
 .env
 *.log
+
+# Rust
+target/
+
+# Python
+__pycache__/
+.mypy_cache/
+.ruff_cache/
+.venv/
+
+# Elixir
+/adapters/elixir/_build/
+/adapters/elixir/deps/
+
+# C++
+/adapters/cpp/build/

@@ -1,10 +1,18 @@
 name = "decorum"
 version = "0.1.0"
-defaultTargets = ["Decorum", "Proofs", "render", "traces", "again"]
+defaultTargets = ["Decorum", "Proofs", "Conformance", "render", "operations", "traces", "again", "texts"]
+
+# The tables that `include_str` reads. Without this, Lake wouldn't notice that they have changed.
+[[input_dir]]
+name = "tables"
+path = "Decorum"
+filter.extension = ["txt"]
+text = true
 
 # The agent core.
 [[lean_lib]]
 name = "Decorum"
+needs = ["tables"]
 
 # Renders the Lean definitions as source code in other languages.
 [[lean_lib]]
@@ -26,9 +34,17 @@ root = "Main"
 supportInterpreter = true
 
 [[lean_exe]]
+name = "operations"
+root = "Conformance.Cases"
+
+[[lean_exe]]
 name = "traces"
 root = "Conformance.Traces"
 
 [[lean_exe]]
 name = "again"
 root = "Conformance.Again"
+
+[[lean_exe]]
+name = "texts"
+root = "Conformance.Answers"
