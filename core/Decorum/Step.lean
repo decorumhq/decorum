@@ -5,7 +5,7 @@ import Decorum.Brief
 
 `step` takes the agent, the time, an event and the state, and returns the next state. The `out` field of that
 state lists what the host has to do. The host is the code around the core, such as
-`typescript/src/conversation.ts`. It plays the words, calls the models, runs the application code, and reports
+`adapters/typescript/src/conversation.ts`. It plays the words, calls the models, runs the application code, and reports
 the results as more events. `step` itself is a pure function.
 
 Every step has three parts:

@@ -61,7 +61,7 @@ Examples 12 and 20 also ask for a button press. Type `/yes` or `/no` to press th
 after it has checked the PIN.
 
 `npm run web` opens the same agents in the browser and shows you what the engine knows and does. Behind these scripts are the `chat` and `dev`
-commands of `decorum-ai`. See the [command line reference](../../docs/reference/cli.md) for their options and for how to use a different model.
+commands of `decorum-ai`. See the [command line reference](../../../docs/reference/cli.md) for their options and for how to use a different model.
 
 Example 26 needs Python 3.9 or later. It starts its tools by itself.
 
@@ -109,12 +109,12 @@ npm run evals -- 07 bank --times 5
 
 This runs the evals of examples 07 and 20, five times each. Without a number or a name, it runs all of them, which takes about ten minutes
 and costs a little money. Set `DECORUM_JUDGE` to have a different model play the callers and judge the conversations. If you want to write
-evals for your own agent, see [Evals](../../docs/test/evals.md).
+evals for your own agent, see [Evals](../../../docs/test/evals.md).
 
 ## Results
 
 On December 24, 2026, we ran all 68 evals three times with each of two models from Google. `gemini-3.8-flash` played the users and judged
-the conversations. `gemini-3.5-flash-lite` was the [reader](../../docs/build/models.md#the-reader) in both runs.
+the conversations. `gemini-3.5-flash-lite` was the [reader](../../../docs/build/models.md#the-reader) in both runs.
 
 | | passed | first words, median | first words, 95th percentile | longest wait |
 |---|---|---|---|---|
@@ -135,7 +135,7 @@ asked again in 23 of them. We changed the engine, and after that it didn't happe
 With the current version, we ran all evals once with `gemini-3.6-flash`, and 65 of 68 passed.
 
 The engine now ignores a repeated request if the user hasn't said anything new. If they said something while the booking was still
-running, it asks the model again once the booking is done. See [repeating an act](../../docs/build/acting.md#repeating-an-act).
+running, it asks the model again once the booking is done. See [repeating an act](../../../docs/build/acting.md#repeating-an-act).
 
 ### What else went wrong
 
@@ -144,7 +144,7 @@ The engine controls what is done, but it can't check every word the model says. 
 - **Saying that something is done too early.** `gemini-3.6-flash` did this in [12](12-app/agent.ts) and [15](15-german/agent.ts), for
   example "I have cancelled the checkout request" when there was nothing it could cancel. `gemini-3.5-flash-lite` did it more often. In
   [20](20-bank/agent.ts), it said "Freezing your card right now" before it knew whose card it was. If something has to be exactly right,
-  put it in a `say`, a `confirm` or a `done`. See [exact words](../../docs/build/exact-words-and-locked-text.md).
+  put it in a `say`, a `confirm` or a `done`. See [exact words](../../../docs/build/exact-words-and-locked-text.md).
 - **Giving away an answer.** The tutor in [18](18-tutor/agent.ts) isn't supposed to tell the student the solution before they've tried.
   Both models sometimes named the right number or showed the method too early. The solution in the `know` stayed locked, but the models
   can do the math themselves.

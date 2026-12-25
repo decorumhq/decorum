@@ -3,7 +3,7 @@ import Render.Ir
 /-!
 # IR to TypeScript
 
-Everything specific to TypeScript is in this file and in `typescript/src/prelude.ts`, which has the few
+Everything specific to TypeScript is in this file and in `adapters/typescript/src/prelude.ts`, which has the few
 operations that work differently in Lean than the obvious JavaScript operator.
 -/
 

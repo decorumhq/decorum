@@ -13,7 +13,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { codeIn, pages } from "./pages.ts";
 
-const root = new URL("../../", import.meta.url);
+const root = new URL("../../../", import.meta.url);
 const to = new URL("../from-docs/", import.meta.url);
 await rm(to, { recursive: true, force: true });
 await mkdir(to);

@@ -33,10 +33,10 @@ test("every page has a title, a description of 120 to 155 characters, and an ord
 });
 
 test("every link leads to an existing file and heading", () => {
-  const others = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "typescript/README.md", "typescript/examples/README.md"]
+  const others = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "adapters/typescript/README.md", "adapters/typescript/examples/README.md"]
     .map((file) => ({ path: `../${file}`, body: readFileSync(new URL(`../${file}`, docs), "utf8") }));
   const wrong = [...pages, ...others].flatMap(({ path, body }) =>
-    // npm also shows typescript/README.md, so the links in it are complete URLs.
+    // npm also shows adapters/typescript/README.md, so the links in it are complete URLs.
     linksIn(body).map((link) => link.replace(/^https:\/\/github\.com\/decorumhq\/decorum\/(?:blob|tree)\/main\//, new URL("../", docs).href)).filter((link) => !/^https?:/.test(link)).flatMap((link) => {
       const [file = "", anchor] = link.split("#");
       const to = file === "" ? new URL(path, docs) : new URL(file, new URL(path, docs));
@@ -48,14 +48,14 @@ test("every link leads to an existing file and heading", () => {
 });
 
 test("the page about guarantees lists every theorem that is checked, and the changelog has the right number of them", () => {
-  const checked = /^guaranteed\n((?: {2}Decorum\.\w+\n)+)/m.exec(readFileSync(new URL("../../core/Proofs.lean", import.meta.url), "utf8"))![1]!
+  const checked = /^guaranteed\n((?: {2}Decorum\.\w+\n)+)/m.exec(readFileSync(new URL("../../../core/Proofs.lean", import.meta.url), "utf8"))![1]!
     .trim().split(/\s+/).map((name) => name.replace("Decorum.", ""))
     .filter((name) => name !== "step_changes"); // This one is only used to prove the others.
   const { body } = page("guarantees.md");
   const told = [...body.matchAll(/^\| ((?:`\w+`(?:, )?)+) \|/gm)].flatMap((row) => [...row[1]!.matchAll(/`(\w+)`/g)].map((name) => name[1]!));
   assert.deepEqual(told.toSorted(), checked.toSorted());
   const words = ["Seventeen", "Eighteen", "Nineteen", "Twenty", "Twenty-one", "Twenty-two", "Twenty-three", "Twenty-four", "Twenty-five", "Twenty-six"];
-  assert.match(readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8"), new RegExp(`^- ${words[checked.length - 17]} theorems`, "m"));
+  assert.match(readFileSync(new URL("../../../CHANGELOG.md", import.meta.url), "utf8"), new RegExp(`^- ${words[checked.length - 17]} theorems`, "m"));
 });
 
 test("the API reference names everything that the package exports", () => {

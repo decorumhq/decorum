@@ -97,4 +97,4 @@ phone numbers come with a [text that can be read aloud](asking.md#kinds). For yo
 
 - [Models](models.md): a fast model makes the biggest difference for voice.
 - [Response times](../test/logs-and-replay.md#response-times): measure the delays in real conversations.
-- [Example 16](../../typescript/examples/16-voice): a call with timings, using simulated speech.
+- [Example 16](../../adapters/typescript/examples/16-voice): a call with timings, using simulated speech.

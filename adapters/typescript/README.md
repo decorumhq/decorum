@@ -40,7 +40,7 @@ npm run dev
 
 - [Overview](https://github.com/decorumhq/decorum#readme)
 - [Quickstart](https://github.com/decorumhq/decorum/blob/main/docs/start/quickstart.md)
-- [Example agents](https://github.com/decorumhq/decorum/tree/main/typescript/examples)
+- [Example agents](https://github.com/decorumhq/decorum/tree/main/adapters/typescript/examples)
 - [Website chat](https://github.com/decorumhq/decorum/blob/main/docs/build/chat.md)
 - [Phone calls](https://github.com/decorumhq/decorum/blob/main/docs/build/phone.md)
 - [API reference](https://github.com/decorumhq/decorum/blob/main/docs/reference/api.md)

@@ -6,7 +6,7 @@ import { createGunzip } from "node:zlib";
 import { replay } from "./replay.ts";
 
 test("the generated TypeScript core computes the same states as the Lean core", async () => {
-  const file = createReadStream(new URL("../../conformance/traces.jsonl.gz", import.meta.url));
+  const file = createReadStream(new URL("../../../conformance/traces.jsonl.gz", import.meta.url));
   const { steps, seen } = await replay(createInterface({ input: file.pipe(createGunzip()) }));
   assert.ok(steps > 1000);
   for (const what of ["said", "read", "noted", "ran", "pressed", "cut", "say", "think", "run", "hush", "leave"]) {

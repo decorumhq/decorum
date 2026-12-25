@@ -19,14 +19,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: typescript/package-lock.json
+          cache-dependency-path: adapters/typescript/package-lock.json
       # Builds the core and the proofs. The Lean kernel then checks every proof again on its own.
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: core
           leanchecker: true
       - run: npm ci
-        working-directory: typescript
+        working-directory: adapters/typescript
       - run: ./check.sh
       - name: Generated files are up to date
         run: git diff --exit-code
@@ -35,7 +35,7 @@ jobs:
           npm run build
           node --input-type=module -e 'const { agent } = await import("decorum-ai"); agent({ role: "x" });
             for (const part of ["claude", "openai", "gemini", "chat", "client", "react", "node", "twilio", "test", "core"]) await import(`decorum-ai/${part}`);'
-        working-directory: typescript
+        working-directory: adapters/typescript
 
   # package.json allows any version of Node from 24 on.
   newest-node:
@@ -47,8 +47,8 @@ jobs:
         with:
           node-version: latest
           cache: npm
-          cache-dependency-path: typescript/package-lock.json
+          cache-dependency-path: adapters/typescript/package-lock.json
       - run: npm ci
-        working-directory: typescript
+        working-directory: adapters/typescript
       - run: npm test
-        working-directory: typescript
+        working-directory: adapters/typescript

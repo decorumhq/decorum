@@ -159,7 +159,7 @@ trial, so each one starts with fresh data.
 ## Read the transcripts
 
 A pass rate won't tell you if the agent is annoying to talk to. Read a few transcripts each time, including some that
-passed. The [examples](../../typescript/examples) come with evals and recorded conversations.
+passed. The [examples](../../adapters/typescript/examples) come with evals and recorded conversations.
 
 ## Next
 

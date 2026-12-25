@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const [tag = ""] = process.argv.slice(2);
-const { version } = JSON.parse(read("typescript/package.json"));
-if (tag !== `v${version}`) throw new Error(`the tag is ${tag}, but typescript/package.json says ${version}`);
+const { version } = JSON.parse(read("adapters/typescript/package.json"));
+if (tag !== `v${version}`) throw new Error(`the tag is ${tag}, but adapters/typescript/package.json says ${version}`);
 
 const [, ...sections] = read("CHANGELOG.md").split(/^## /m);
 const section = sections.find((s) => s.startsWith(`[${version}] - `));

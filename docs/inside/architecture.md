@@ -38,17 +38,17 @@ it, and we can prove things about it.
 | [`Check.lean`](../../core/Decorum/Check.lean) | the start-up check of a configuration |
 | [`Proofs/`](../../core/Decorum/Proofs) | the [guarantees](../guarantees.md) |
 | [`core/Render/`](../../core/Render) | the generator |
-| [`typescript/src/define.ts`](../../typescript/src/define.ts) | the functions you define an agent with |
-| [`conversation.ts`](../../typescript/src/conversation.ts) | the shell around the core |
-| [`model.ts`](../../typescript/src/model.ts) | the interface a model has to implement, and the code that reads its notes |
-| [`claude.ts`](../../typescript/src/claude.ts), [`openai.ts`](../../typescript/src/openai.ts), [`gemini.ts`](../../typescript/src/gemini.ts), [`fallback.ts`](../../typescript/src/fallback.ts) | the providers, and the fallback chain |
-| [`voice.ts`](../../typescript/src/voice.ts) | an output that speaks |
-| [`journal.ts`](../../typescript/src/journal.ts), [`store.ts`](../../typescript/src/store.ts) | storing a log while the conversation is running |
-| [`chat/`](../../typescript/src/chat), [`client.ts`](../../typescript/src/client.ts), [`react.ts`](../../typescript/src/react.ts), [`node.ts`](../../typescript/src/node.ts) | [chat over HTTP](../build/chat.md). Everything a page is told comes from the log |
-| [`twilio/`](../../typescript/src/twilio), [`transfer.ts`](../../typescript/src/transfer.ts) | [phone calls](../build/phone.md) |
-| [`config.ts`](../../typescript/src/config.ts), [`schema.ts`](../../typescript/src/schema.ts), [`remote.ts`](../../typescript/src/remote.ts) | agents as data, and tools on another server |
-| [`delays.ts`](../../typescript/src/delays.ts), [`transcript.ts`](../../typescript/src/transcript.ts), [`explain.ts`](../../typescript/src/explain.ts) | delays, transcripts and explanations, computed from a log or a state |
-| [`evals.ts`](../../typescript/src/evals.ts), [`players.ts`](../../typescript/src/players.ts), [`claims.ts`](../../typescript/src/claims.ts), [`stand-ins.ts`](../../typescript/src/stand-ins.ts), [`scripted.ts`](../../typescript/src/scripted.ts), [`test.ts`](../../typescript/src/test.ts) | testing an agent, with and without a model |
+| [`adapters/typescript/src/define.ts`](../../adapters/typescript/src/define.ts) | the functions you define an agent with |
+| [`conversation.ts`](../../adapters/typescript/src/conversation.ts) | the shell around the core |
+| [`model.ts`](../../adapters/typescript/src/model.ts) | the interface a model has to implement, and the code that reads its notes |
+| [`claude.ts`](../../adapters/typescript/src/claude.ts), [`openai.ts`](../../adapters/typescript/src/openai.ts), [`gemini.ts`](../../adapters/typescript/src/gemini.ts), [`fallback.ts`](../../adapters/typescript/src/fallback.ts) | the providers, and the fallback chain |
+| [`voice.ts`](../../adapters/typescript/src/voice.ts) | an output that speaks |
+| [`journal.ts`](../../adapters/typescript/src/journal.ts), [`store.ts`](../../adapters/typescript/src/store.ts) | storing a log while the conversation is running |
+| [`chat/`](../../adapters/typescript/src/chat), [`client.ts`](../../adapters/typescript/src/client.ts), [`react.ts`](../../adapters/typescript/src/react.ts), [`node.ts`](../../adapters/typescript/src/node.ts) | [chat over HTTP](../build/chat.md). Everything a page is told comes from the log |
+| [`twilio/`](../../adapters/typescript/src/twilio), [`transfer.ts`](../../adapters/typescript/src/transfer.ts) | [phone calls](../build/phone.md) |
+| [`config.ts`](../../adapters/typescript/src/config.ts), [`schema.ts`](../../adapters/typescript/src/schema.ts), [`remote.ts`](../../adapters/typescript/src/remote.ts) | agents as data, and tools on another server |
+| [`delays.ts`](../../adapters/typescript/src/delays.ts), [`transcript.ts`](../../adapters/typescript/src/transcript.ts), [`explain.ts`](../../adapters/typescript/src/explain.ts) | delays, transcripts and explanations, computed from a log or a state |
+| [`evals.ts`](../../adapters/typescript/src/evals.ts), [`players.ts`](../../adapters/typescript/src/players.ts), [`claims.ts`](../../adapters/typescript/src/claims.ts), [`stand-ins.ts`](../../adapters/typescript/src/stand-ins.ts), [`scripted.ts`](../../adapters/typescript/src/scripted.ts), [`test.ts`](../../adapters/typescript/src/test.ts) | testing an agent, with and without a model |
 
 ## What happens on each event
 

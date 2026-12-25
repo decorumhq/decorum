@@ -24,7 +24,7 @@ You need Node 24 or later. To work on the core, you also need [Lean](https://lea
 version for you.
 
 ```bash
-git clone https://github.com/decorumhq/decorum && cd decorum/typescript && npm ci
+git clone https://github.com/decorumhq/decorum && cd decorum/adapters/typescript && npm ci
 ```
 
 ```bash
@@ -48,9 +48,9 @@ minutes.
 | `core/Decorum/` | The engine: the definition of an agent, the state, and `step`, which computes the next state |
 | `core/Decorum/Proofs/` | The theorems. [`core/Proofs.lean`](core/Proofs.lean) lists the ones we guarantee |
 | `core/Render/` | Generates TypeScript from the core |
-| `typescript/src/core.ts` | The generated file. Never edit it by hand |
-| `typescript/src/` | Everything around the core: configuration, conversation, models, voice, evals |
-| `typescript/examples/` | Example agents, each with evals and recorded conversations |
+| `adapters/typescript/src/core.ts` | The generated file. Never edit it by hand |
+| `adapters/typescript/src/` | Everything around the core: configuration, conversation, models, voice, evals |
+| `adapters/typescript/examples/` | Example agents, each with evals and recorded conversations |
 | `docs/` | The documentation, which is also published at decorumhq.com/docs |
 
 ## Style
@@ -58,8 +58,8 @@ minutes.
 - Read a file or two before you add to it, and write new code the way the existing code is written.
 - Use comments to explain why something is done, in plain English. Leave out comments that only repeat the code.
 - Where possible, test through the public API: with a scripted model, a user who says something, and a check of the result. See
-  [`typescript/test/stage.ts`](typescript/test/stage.ts).
-- The code in the docs is type-checked. Run `npm run docs` in `typescript/` to do this.
+  [`adapters/typescript/test/stage.ts`](adapters/typescript/test/stage.ts).
+- The code in the docs is type-checked. Run `npm run docs` in `adapters/typescript/` to do this.
 - Tests never call a model. Evals do, and they cost money, so we run them by hand.
 
 ## Pull requests

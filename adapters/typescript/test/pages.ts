@@ -9,7 +9,7 @@ export interface Page {
   readonly body: string;
 }
 
-export const docs = new URL("../../docs/", import.meta.url);
+export const docs = new URL("../../../docs/", import.meta.url);
 
 export const pages: readonly Page[] = readdirSync(docs, { recursive: true, encoding: "utf8" })
   .filter((path) => path.endsWith(".md"))

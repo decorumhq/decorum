@@ -15,18 +15,18 @@ echo "- the Lean core and its proofs"
 decorum=core/.lake/build/bin
 
 echo "- the generated TypeScript core"
-(cd core && lake exe render typescript ../typescript/src/core.ts)
+(cd core && lake exe render typescript ../adapters/typescript/src/core.ts)
 
 echo "- the stored traces"
 "$decorum/traces" 1 30 60 > "$fresh"
 gzip -dc "$stored" 2>/dev/null | cmp -s - "$fresh" || gzip -n -9 < "$fresh" > "$stored"
 
 echo "- types, the code in the docs, and tests"
-[ -d typescript/node_modules ] || (cd typescript && npm ci --silent)
-(cd typescript && npm run --silent check && DECORUM_LOGS="$logs" npm test --silent)
+[ -d adapters/typescript/node_modules ] || (cd adapters/typescript && npm ci --silent)
+(cd adapters/typescript && npm run --silent check && DECORUM_LOGS="$logs" npm test --silent)
 
 echo "- the conversations of the tests, in Lean and in TypeScript"
-cat "$logs"/*.jsonl | "$decorum/again" | node typescript/test/replay.ts | grep -o ".* all the same"
+cat "$logs"/*.jsonl | "$decorum/again" | node adapters/typescript/test/replay.ts | grep -o ".* all the same"
 
 echo "- new random conversations, in Lean and in TypeScript (SEED=$seed)"
-"$decorum/traces" "$seed" 200 80 | node typescript/test/replay.ts | grep -o ".* all the same"
+"$decorum/traces" "$seed" 200 80 | node adapters/typescript/test/replay.ts | grep -o ".* all the same"

@@ -8,7 +8,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/decorumhq/decorum.git",
-    "directory": "typescript"
+    "directory": "adapters/typescript"
   },
   "bugs": "https://github.com/decorumhq/decorum/issues",
   "keywords": [
@@ -42,7 +42,7 @@
     "check": "npm run --silent docs && tsc --noEmit && tsc -p tsconfig.page.json",
     "docs": "node test/docs.ts",
     "test": "node --import ./test/record.ts --test \"test/**/*.test.ts\" \"examples/**/*.test.ts\"",
-    "render": "cd ../core && lake exe render typescript ../typescript/src/core.ts",
+    "render": "cd ../../core && lake exe render typescript ../adapters/typescript/src/core.ts",
     "chat": "node examples/run.ts chat",
     "evals": "node examples/evals.ts",
     "web": "node examples/run.ts dev"

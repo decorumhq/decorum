@@ -42,7 +42,7 @@ test("a project created with the packed library passes check and test, runs in d
   };
   const [{ filename, files }] = JSON.parse((await npm(`pack --json --pack-destination ${folder}`, root)).out) as [{ filename: string; files: { path: string }[] }];
   assert.ok(files.some(({ path }) => path === "LICENSE"));
-  assert.equal(readFileSync(join(root, "LICENSE"), "utf8"), readFileSync(join(root, "../LICENSE"), "utf8"));
+  assert.equal(readFileSync(join(root, "LICENSE"), "utf8"), readFileSync(join(root, "../../LICENSE"), "utf8"));
   put(folder, "package.json", { private: true });
   await npm(`install --offline --no-audit --no-fund ./${filename}`, folder);
   const made = await start("npx", ["decorum-ai", "init", "my-inn", "--no-install"], folder);
