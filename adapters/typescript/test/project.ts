@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after } from "node:test";
+import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 /* Creates projects in temporary folders, and runs the command line in them. */
@@ -11,8 +12,8 @@ const src = join(import.meta.dirname, "../src");
 const folders: string[] = [];
 after(() => folders.forEach((folder) => rmSync(folder, { recursive: true, force: true, maxRetries: 5 })));
 
-/** What the files of a project import, so that they use the library's source without a build. */
-export const library = JSON.stringify(join(src, "index.ts"));
+/** What the files of a project import, so that they use the library's source without a build. It's a URL, because `D:\…` can't be imported. */
+export const library = JSON.stringify(pathToFileURL(join(src, "index.ts")).href);
 
 /** Creates a temporary folder with these files. */
 export function project(files: Readonly<Record<string, string | object>> = {}): string {

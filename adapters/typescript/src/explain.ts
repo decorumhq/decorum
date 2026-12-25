@@ -1,4 +1,4 @@
-import * as core from "./core.ts";
+import * as core from "./core/index.ts";
 
 /*
  * Describes a state in words: what the engine knows, what it does next, and why. Everything here is computed from the

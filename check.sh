@@ -1,32 +1,34 @@
 #!/usr/bin/env bash
-# Builds the core, checks its proofs, renders the SDK's copy of it, and runs every test.
+# Checks the core, generates the code from it, and lets every language check itself. `./check.sh go rust` only does it for these two.
 # Run it after any change in core/. What it regenerates belongs in the same commit.
 set -euo pipefail
 cd "$(dirname "$0")"
-seed=${SEED:-$(date +%s)}
-unset SEED # The tests have a setting of the same name.
-stored=conformance/traces.jsonl.gz
-fresh=$(mktemp)
-logs=$(mktemp -d)
-trap 'rm -rf "$fresh" "$logs"' EXIT
+languages=${*:-$(cd adapters && echo */)}
+languages=${languages//\//}
+for language in $languages; do
+  [ -f "adapters/$language/check.sh" ] || { echo "There's no adapters/$language/check.sh"; exit 1; }
+done
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 
-echo "- the Lean core and its proofs"
-(cd core && lake build --quiet)
-decorum=core/.lake/build/bin
+core/check.sh "$work" "$@"
+unset SEED # The tests of TypeScript have a setting of the same name.
 
-echo "- the generated TypeScript core"
-(cd core && lake exe render typescript ../adapters/typescript/src/core.ts)
-
-echo "- the stored traces"
-"$decorum/traces" 1 30 60 > "$fresh"
-gzip -dc "$stored" 2>/dev/null | cmp -s - "$fresh" || gzip -n -9 < "$fresh" > "$stored"
-
-echo "- types, the code in the docs, and tests"
-[ -d adapters/typescript/node_modules ] || (cd adapters/typescript && npm ci --silent)
-(cd adapters/typescript && npm run --silent check && DECORUM_LOGS="$logs" npm test --silent)
-
-echo "- the conversations of the tests, in Lean and in TypeScript"
-cat "$logs"/*.jsonl | "$decorum/again" | node adapters/typescript/test/replay.ts | grep -o ".* all the same"
-
-echo "- new random conversations, in Lean and in TypeScript (SEED=$seed)"
-"$decorum/traces" "$seed" 200 80 | node adapters/typescript/test/replay.ts | grep -o ".* all the same"
+echo "- the languages, all at the same time"
+mkdir "$work/said"
+checks=()
+for language in $languages; do
+  "adapters/$language/check.sh" "$work/conversations" "$work/fresh" "$work/texts" > "$work/said/$language" 2>&1 &
+  checks+=("$language $!")
+done
+failed=
+for check in "${checks[@]}"; do
+  read -r language id <<< "$check"
+  if wait "$id"; then
+    { grep -E "all the same|isn't checked" "$work/said/$language" || echo "passed"; } | sed "s/^/  $language: /"
+  else
+    sed "s/^/  $language: /" "$work/said/$language"
+    failed="$failed $language"
+  fi
+done
+[ -z "$failed" ] || { echo "Failed:$failed"; exit 1; }

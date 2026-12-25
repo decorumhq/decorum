@@ -1,5 +1,5 @@
 import { type Claim, wrongIn } from "./claims.ts";
-import * as core from "./core.ts";
+import * as core from "./core/index.ts";
 import { type Clock, Conversation, type ConversationOptions, systemClock } from "./conversation.ts";
 import { type Agent } from "./define.ts";
 import { type Delay, delays } from "./delays.ts";

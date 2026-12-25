@@ -4,24 +4,29 @@ import Decorum.Proofs.Secrets
 import Decorum.Proofs.Words
 import Decorum.Proofs.Watch
 import Decorum.Proofs.Meaning
+import Decorum.Proofs.Numeral
+import Decorum.Proofs.Same
 
 /-!
 # Checks the guarantees
 
-Building this file checks the proofs of all guarantees. It fails if one of them uses more than Lean's three
-standard axioms, so none can contain `sorry`, `native_decide` or an axiom of Decorum's own.
+Building this file checks the proofs of all guarantees, and the proofs that the faster definitions in the core give the
+same results as the ones the guarantees are about. It fails if one of them uses more than Lean's three standard axioms,
+so none can contain `sorry`, `native_decide` or an axiom of Decorum's own.
 -/
 
 open Lean Elab Command
 
 def standard : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
+def standsOn (theorem_ : Name) : CommandElabM Unit := do
+  let others := (← liftCoreM <| collectAxioms theorem_).filter fun x => !standard.contains x
+  unless others.isEmpty do
+    throwError "{theorem_} rests on {others.toList}"
+
 elab "guaranteed " names:ident+ : command => do
   for name in names do
-    let theorem_ ← liftCoreM <| realizeGlobalConstNoOverload name
-    let others := (← liftCoreM <| collectAxioms theorem_).filter fun x => !standard.contains x
-    unless others.isEmpty do
-      throwErrorAt name "{theorem_} rests on {others.toList}"
+    withRef name do standsOn (← liftCoreM <| realizeGlobalConstNoOverload name)
 
 guaranteed
   Decorum.step_changes
@@ -76,6 +81,21 @@ guaranteed
   Decorum.noticed
   Decorum.noticed_later
   Decorum.look_retired
+
+-- JSON: nothing is lost by writing and reading, and the order of the fields makes no difference.
+guaranteed
+  Decorum.Json.read_text
+  Decorum.Json.read_twice
+  Decorum.Json.int_proper
+  Decorum.Json.same_iff
+
+-- The guarantees are about simple definitions. Some of them are replaced by faster ones when the core is compiled or
+-- translated, and each `@[csimp]` theorem says that nothing changes.
+#eval show CommandElabM Unit from do
+  let replaced := (Compiler.CSimp.ext.getState (← getEnv)).map.fold (init := []) fun all _ entry =>
+    if (`Decorum).isPrefixOf entry.thmName then entry.thmName :: all else all
+  if replaced.isEmpty then throwError "no theorems about faster definitions were found"
+  replaced.forM standsOn
 
 /-!
 ## Examples

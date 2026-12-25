@@ -34,7 +34,7 @@ export type { Line } from "./scripted.ts";
 export { Voice, voicePace } from "./voice.ts";
 export type { Mouth, VoiceHooks } from "./voice.ts";
 export { ScriptedModel } from "./scripted.ts";
-export type { Event, Effect, State, Pace, Prompt, Exchange, Reading } from "./core.ts";
+export type { Event, Effect, State, Pace, Prompt, Exchange, Reading } from "./core/index.ts";
 export { fromConfig, toConfig } from "./config.ts";
 export { agentSchema } from "./schema.ts";
 export type { AgentConfig, FactConfig, KnowConfig, NeedConfig, Tool, Tools } from "./config.ts";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type * as core from "../src/core.ts";
+import type * as core from "../src/core/index.ts";
 import {
   act, agent, ask, type Chunk, Conversation, know, lookup, type Model, no, number, type Output, replay, type Request, say, Voice,
 } from "../src/index.ts";

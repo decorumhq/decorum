@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { feedOf, issue, memoryStore, type Store } from "../src/chat/index.ts";
 import { type Client, connect } from "../src/client.ts";
-import * as core from "../src/core.ts";
+import * as core from "../src/core/index.ts";
 import { type Line, replay, type Request } from "../src/index.ts";
 import { Hosted, studio } from "./hosted.ts";
 import { random } from "./random.ts";

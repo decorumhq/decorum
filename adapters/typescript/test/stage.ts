@@ -1,4 +1,4 @@
-import type * as core from "../src/core.ts";
+import type * as core from "../src/core/index.ts";
 import {
   type Agent, Conversation, type ConversationOptions, type Entry, type Line, type Model, type Output, type Request, ScriptedModel, Voice, voicePace,
 } from "../src/index.ts";

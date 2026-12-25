@@ -12,6 +12,8 @@ import { type Outcome, project, put, start } from "./project.ts";
 
 /* Tests the packed library in a project created by `init`. It's a single test, because the setup is slow. */
 
+const skip = process.platform === "win32" && "Windows can't start npm without a shell, and its commands are called something else";
+
 const root = join(import.meta.dirname, "..");
 
 const model = `
@@ -32,7 +34,7 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-test("a project created with the packed library passes check and test, runs in dev, and can use the drafts", async () => {
+test("a project created with the packed library passes check and test, runs in dev, and can use the drafts", { skip }, async () => {
   const folder = project();
   const inn = join(folder, "my-inn");
   const npm = async (args: string, cwd = inn): Promise<Outcome> => {

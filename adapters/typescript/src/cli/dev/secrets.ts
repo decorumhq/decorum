@@ -1,4 +1,4 @@
-import type * as core from "../../core.ts";
+import type * as core from "../../core/index.ts";
 import { plain } from "../../text.ts";
 
 /** Values with fewer characters aren't hidden, because they'd be found in the middle of ordinary words. */

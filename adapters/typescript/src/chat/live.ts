@@ -1,5 +1,5 @@
 import { type Clock, Conversation, type ConversationOptions, type Entry } from "../conversation.ts";
-import * as core from "../core.ts";
+import * as core from "../core/index.ts";
 import type { Agent } from "../define.ts";
 import { Journal } from "../journal.ts";
 import type { About, Settings, Store, Stored } from "../store.ts";

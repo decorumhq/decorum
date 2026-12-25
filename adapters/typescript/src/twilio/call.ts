@@ -1,5 +1,5 @@
 import { Conversation, type ConversationOptions, type Entry, replay } from "../conversation.ts";
-import * as core from "../core.ts";
+import * as core from "../core/index.ts";
 import type { Agent } from "../define.ts";
 import { Elsewhere, Journal } from "../journal.ts";
 import { among } from "../languages.ts";

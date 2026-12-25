@@ -1,5 +1,5 @@
 import type { Entry } from "../conversation.ts";
-import * as core from "../core.ts";
+import * as core from "../core/index.ts";
 import { decode } from "../define.ts";
 import type { ChatEvent, EndReason, Happening } from "./events.ts";
 

@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import * as core from "../../core.ts";
+import * as core from "../../core/index.ts";
 import type { Conversation, Entry } from "../../conversation.ts";
 import type { Agent } from "../../define.ts";
 import type { Claim } from "../../claims.ts";

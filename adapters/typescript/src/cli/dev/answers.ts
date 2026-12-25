@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import * as core from "../../core.ts";
+import * as core from "../../core/index.ts";
 import type { Conversation } from "../../conversation.ts";
 import { decode, isChoices } from "../../define.ts";
 import type { StandIn } from "../../stand-ins.ts";

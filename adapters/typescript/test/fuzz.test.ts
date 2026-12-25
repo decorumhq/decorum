@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import * as core from "../src/core.ts";
+import * as core from "../src/core/index.ts";
 import { act, agent, type Agent, ask, atMost, choices, either, given, infer, is, know, lookup, number, pick, say, watch } from "../src/index.ts";
 import { makeReceptionist } from "../examples/13-support/agent.ts";
 import { makeSeller } from "../examples/19-sales/agent.ts";

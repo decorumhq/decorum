@@ -327,15 +327,19 @@ test("a text in `knows` can be named elsewhere, too", () => {
   }
 });
 
-test("texts with tangled needs are refused like anything else", () => {
+test("facts and texts can share needs on many levels, but only 100 in a row can need the one before", () => {
   const facts: Record<string, object> = { a0: { ask: "a" }, b0: { ask: "b" } };
   for (let i = 1; i < 20; i++) for (const x of ["a", "b"]) facts[`${x}${i}`] = { lookup: x, needs: [`a${i - 1}`, `b${i - 1}`] };
   const lists: Record<string, object> = { a0: { ask: "a" } };
   for (let i = 1; i < 20; i++) Object.assign(lists, { [`list${i}`]: { lookup: "x", needs: [`a${i - 1}`] }, [`a${i}`]: { pick: "x", from: `list${i}`, needs: [`a${i - 1}`] } });
   const start = performance.now();
-  assert.match(problemsOf({ role: "x", facts, knows: { prices: { know: "prices", text: "$40", needs: ["a19", "b19"] } } })[0]!, /paths through the needs .* Most of them lead to prices/);
-  assert.match(problemsOf({ role: "x", facts: lists, can: ["a19"] })[0]!, /paths through the needs/);
+  assert.deepEqual(problemsOf({ role: "x", facts, knows: { prices: { know: "prices", text: "$40", needs: ["a19", "b19"] } } }), []);
+  assert.deepEqual(problemsOf({ role: "x", facts: lists, can: ["a19"] }), []);
   assert.ok(performance.now() - start < 1000);
+  const row = (length: number) => Object.fromEntries(Array.from({ length }, (_, i) => [`f${i}`, i === 0 ? { ask: "a" } : { lookup: "x", needs: [`f${i - 1}`] }]));
+  const prices = (after: string) => ({ prices: { know: "prices", text: "$40", needs: [after] } });
+  assert.deepEqual(problemsOf({ role: "x", facts: row(99), knows: prices("f98") }), []);
+  assert.deepEqual(problemsOf({ role: "x", facts: row(100), knows: prices("f99") }), ["prices is the last of 101 facts in a row that each need the one before. At most 100 in a row are possible"]);
 });
 
 test("a changed copy of a built-in kind is a kind of your own", () => {

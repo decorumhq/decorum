@@ -23,14 +23,11 @@ const json = (config: object, tools: Parameters<typeof fromConfig>[1] = () => nu
 const talk = (robin = agent({ role }), options: object = {}) =>
   new Conversation(robin, { model: new ScriptedModel([]), output: { say() {}, hush() {} }, ...options });
 
-/** Eight layers of three facts, each of which needs all three facts of the layer below. */
-const tangle = () => {
-  let layer: Record<string, Fact<any>> = { a: ask("a"), b: ask("b"), c: ask("c") };
-  for (let depth = 0; depth < 8; depth++) {
-    const needs = layer;
-    layer = Object.fromEntries(["a", "b", "c"].map((x) => [`${x}${depth}`, lookup(`${x}${depth}`, { needs, do: () => "x" })]));
-  }
-  return booking({ needs: layer });
+/** A hundred facts, of which each needs the one before, and then `book`. */
+const row = () => {
+  let last: Fact<any> = day;
+  for (let i = 1; i < 100; i++) last = lookup(`${i}`, { needs: { [`f${i}`]: last }, do: () => "x" });
+  return booking({ needs: { last } });
 };
 
 const mistakes: (() => unknown)[] = [
@@ -53,7 +50,7 @@ const mistakes: (() => unknown)[] = [
   () => agent({ role, can: { b: act("b", { ...work, needs: { a: [] } }) } }),
   () => agent({ role, can: { visit: pick("which visit", { visits: secret }) } }),
   () => agent({ role, pace: { limit: 0 }, can: { a: lookup("a", { tries: 0, limit: 0, do() {} }) } }),
-  tangle,
+  row,
   () => agent({ role, opening: { en: "Hi", es: "Hola" } }),
   () => agent({ role, languages: ["en", "es", "es"], opening: { en: "Hi", fr: "Salut" } }),
   () => booking({ needs: { day }, confirm: { en: "On {day}?", es: "¿Sí?" } }, { languages: both, fillers: [], fallback: "?" }),

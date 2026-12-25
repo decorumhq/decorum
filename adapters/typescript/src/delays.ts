@@ -1,4 +1,4 @@
-import * as core from "./core.ts";
+import * as core from "./core/index.ts";
 import type { Entry } from "./conversation.ts";
 
 /** How long the user waited for a reply, in milliseconds from the end of their turn. */

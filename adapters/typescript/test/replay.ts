@@ -1,44 +1,16 @@
 /**
- * Replays conversations that Lean generated. After every step, the generated TypeScript has to compute
- * exactly the same state as Lean.
+ * Replays what Lean has recorded: `conformance/README.steps.md` describes the lines. The generated TypeScript has to give
+ * exactly the same results.
  *
- *   lake exe traces 7 400 80 | node typescript/test/replay.ts
+ *   lake exe traces 7 400 80 | node adapters/typescript/test/replay.ts
  */
+import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import * as core from "../src/core.ts";
-import { div, has, mod, split, takeWhile } from "../src/prelude.ts";
-
-const prelude: Record<string, (...args: any[]) => unknown> = {
-  div,
-  mod,
-  has,
-  split,
-  takeSmall: (xs: readonly number[], n: number) => takeWhile(xs, (x) => x < n),
-};
-
-const value = core.makeValue({ data: "d", text: "t" });
-/** Every structure of the core with only its required fields given, as in Lean's `defaults`. */
-const defaults: Record<string, unknown> = {
-  Item: core.makeItem({ data: "d", text: "t" }),
-  Value: value,
-  Need: core.makeNeed({ fact: "f" }),
-  Work: core.makeWork({}),
-  Fact: core.makeFact({ name: "n", about: "a", how: { kind: "ask" } }),
-  Pace: core.makePace({}),
-  Agent: core.makeAgent({ role: "r", facts: [] }),
-  Known: core.makeKnown({ fact: "f", value, trust: "heard", since: 0 }),
-  Run: core.makeRun({ id: 0, fact: "f", inputs: [], since: 0 }),
-  Failure: core.makeFailure({ id: 0, fact: "f", inputs: [], reason: "r" }),
-  Turn: core.makeTurn({ id: 0, who: "agent", text: "t" }),
-  Note: core.makeNote({ fact: "f", value }),
-  Notes: core.makeNotes({}),
-  Thought: core.makeThought({ id: 0, since: 0 }),
-  Lookout: core.makeLookout({ id: 0, since: 0 }),
-  State: core.makeState({}),
-};
+import * as core from "../src/core/index.ts";
+import { Place } from "../src/place.ts";
+import { calls, types } from "./core/calls.ts";
 
 /** The core must not mutate its input, so everything is frozen before it's passed in. */
 const freeze = <T>(x: T): T => {
@@ -61,13 +33,15 @@ const difference = (lean: any, ours: any, at: string): string => {
 
 export interface Tally {
   steps: number;
+  calls: number;
+  reads: number;
   /** How often each event and each effect occurred, to check that the traces cover all of them. */
   readonly seen: Record<string, number>;
 }
 
 /** Throws at the first difference. */
 export async function replay(lines: Iterable<string> | AsyncIterable<string>): Promise<Tally> {
-  const tally: Tally = { steps: 0, seen: {} };
+  const tally: Tally = { steps: 0, calls: 0, reads: 0, seen: {} };
   const count = (what: string) => (tally.seen[what] = (tally.seen[what] ?? 0) + 1);
   let agent = core.makeAgent({ role: "", facts: [] });
   let state = core.makeState({});
@@ -79,42 +53,80 @@ export async function replay(lines: Iterable<string> | AsyncIterable<string>): P
     const entry = freeze(JSON.parse(line));
     const same = (what: string, ours: unknown): void => {
       if (isDeepStrictEqual(entry[what], ours)) return;
-      const during = entry.event ? `\nduring ${JSON.stringify(entry.event)} at ${entry.now} with ${JSON.stringify(agent)}` : "";
+      const during =
+        entry.kind === "call" ? `\nfor ${entry.name}(${JSON.stringify(entry.args)})`
+        : entry.kind === "read" ? `\nfor ${entry.type}, reading ${entry.json}`
+        : `\nduring ${JSON.stringify(entry.event)} at ${entry.now} with ${JSON.stringify(agent)}`;
       throw new Error(`line ${number}: ${difference(entry[what], ours, what)}${during}`);
     };
+    /** Reads a part of the line the way an adapter reads JSON. */
+    const get = <T>(what: string, read: (at: Place) => T): T => freeze(read(new Place(entry[what], what)));
     switch (entry.kind) {
-      case "prelude":
-        same("value", prelude[entry.name]!(...entry.args));
+      case "call": {
+        const call = calls[entry.name];
+        if (call === undefined) throw new Error(`line ${number}: there is no function ${entry.name}`);
+        same("value", call(new Place(entry.args, entry.name)));
+        tally.calls++;
         break;
-      case "defaults":
-        for (const [name, made] of Object.entries(defaults)) same(name, made);
+      }
+      case "read": {
+        const read = types[entry.type];
+        if (read === undefined) throw new Error(`line ${number}: there is no type ${entry.type}`);
+        let value: unknown;
+        let error: string | undefined;
+        try {
+          value = read(new Place(JSON.parse(entry.json), entry.type));
+        } catch (e) {
+          error = (e as Error).message;
+        }
+        same("error", error);
+        same("value", value);
+        tally.reads++;
+        break;
+      }
+      case "broken":
+        assert.throws(() => JSON.parse(entry.json), SyntaxError, `line ${number}: ${entry.json} isn't JSON, but it was read`);
+        tally.reads++;
         break;
       case "agent":
-        agent = entry.agent;
+        agent = get("agent", core.readAgent);
         state = core.makeState({});
         same("problems", core.agentAllProblems(agent));
         break;
       case "resume":
-        agent = entry.agent;
+        agent = get("agent", core.readAgent);
         break;
       case "step":
-        state = freeze(core.step(agent, entry.now, entry.event, state));
+        state = freeze(core.step(agent, entry.now, get("event", core.readEvent), state));
         same("state", state);
         same("missing", core.missing(agent, state));
         same("pending", core.pending(agent, state));
+        same("state", core.readState(new Place(entry.state, "state")));
         tally.steps++;
         count(entry.event.kind);
         for (const o of state.out) count(o.kind);
         break;
       default:
-        throw new Error(`line ${number} is not part of a trace`);
+        throw new Error(`line ${number} has an unknown kind`);
     }
   }
   return tally;
 }
 
+/** The lines of a stream. `readline` would also end a line at U+2028, which JSON allows inside a text. */
+export async function* linesOf(stream: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
+  const decoder = new TextDecoder();
+  let rest = "";
+  for await (const chunk of stream) {
+    const parts = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+    rest = parts.pop()!;
+    yield* parts;
+  }
+  yield rest;
+}
+
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const tally = await replay(createInterface({ input: process.stdin }));
-  if (tally.steps === 0) throw new Error("the input has no steps");
-  console.log(`${tally.steps} steps, all the same`, tally.seen);
+  const { steps, calls, reads, seen } = await replay(linesOf(process.stdin));
+  if (steps + calls + reads === 0) throw new Error("the input is empty");
+  console.log(`${steps} steps, ${calls} calls and ${reads} readings, all the same`, seen);
 }

@@ -1,6 +1,6 @@
 import makeAgent, { makeOffice } from "../examples/22-phone-line/agent.ts";
 import { FakeCall, type LineOptions } from "../examples/22-phone-line/twilio/index.ts";
-import type * as core from "../src/core.ts";
+import type * as core from "../src/core/index.ts";
 import { type Agent, type Line as ScriptLine, ScriptedModel } from "../src/index.ts";
 import { type Ended, type Message, phone, type PhoneHandler, type PhoneOptions } from "../src/twilio/index.ts";
 import { FakeClock, type StageOptions } from "./stage.ts";

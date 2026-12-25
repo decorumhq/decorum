@@ -1,4 +1,4 @@
-import type * as core from "./core.ts";
+import type * as core from "./core/index.ts";
 import {
   act, type Agent, agent, AgentError, ask, type Call, type Condition, consent, either, type Either, type Fact, given,
   infer, know, language, limitFault, limitOf, lookup, type Maker, type Need, type Needs, pick, say, watch,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { act, agent, ask, Conversation, either, given, infer, lookup, no, type Request, ScriptedModel } from "../src/index.ts";
-import type * as core from "../src/core.ts";
+import type * as core from "../src/core/index.ts";
 import type { Line } from "../src/scripted.ts";
 import { Stage, type StageOptions } from "./stage.ts";
 

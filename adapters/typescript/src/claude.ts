@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type * as core from "./core.ts";
+import type * as core from "./core/index.ts";
 import { chunksOf, Declined, type Model, reader, turnsOf, type Usage } from "./model.ts";
 
 type Params = Anthropic.Beta.MessageCreateParamsStreaming;

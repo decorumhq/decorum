@@ -1,4 +1,4 @@
-import * as core from "./core.ts";
+import * as core from "./core/index.ts";
 import { type Agent, chatPace, type Consent, decode, isChoices, isNo, isWorded, outcomeOf, refusal, textsIn, valueOf, valuesOf, Worded } from "./define.ts";
 import { date, dayOf, midnight } from "./kinds.ts";
 import { among, languageName } from "./languages.ts";

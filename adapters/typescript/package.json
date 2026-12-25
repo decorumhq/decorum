@@ -42,7 +42,7 @@
     "check": "npm run --silent docs && tsc --noEmit && tsc -p tsconfig.page.json",
     "docs": "node test/docs.ts",
     "test": "node --import ./test/record.ts --test \"test/**/*.test.ts\" \"examples/**/*.test.ts\"",
-    "render": "cd ../../core && lake exe render typescript ../adapters/typescript/src/core.ts",
+    "render": "cd ../../core && lake exe render typescript",
     "chat": "node examples/run.ts chat",
     "evals": "node examples/evals.ts",
     "web": "node examples/run.ts dev"
@@ -101,8 +101,8 @@
       "default": "./dist/node.js"
     },
     "./core": {
-      "types": "./dist/core.d.ts",
-      "default": "./dist/core.js"
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
     }
   },
   "peerDependencies": {

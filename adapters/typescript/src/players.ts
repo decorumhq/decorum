@@ -1,5 +1,5 @@
 import type { Conversation } from "./conversation.ts";
-import * as core from "./core.ts";
+import * as core from "./core/index.ts";
 import type { Model } from "./model.ts";
 import type { Said } from "./transcript.ts";
 

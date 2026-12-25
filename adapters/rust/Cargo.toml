@@ -1,0 +1,12 @@
+[package]
+name = "decorum"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+# cargo test --test replay -- - < recording.jsonl
+[[test]]
+name = "replay"
+harness = false
+

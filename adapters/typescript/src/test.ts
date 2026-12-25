@@ -1,5 +1,5 @@
 import { FakeClock } from "./clock.ts";
-import type * as core from "./core.ts";
+import type * as core from "./core/index.ts";
 import { Conversation, type ConversationOptions } from "./conversation.ts";
 import type { Agent } from "./define.ts";
 import { doneIn, valuesIn } from "./evals.ts";

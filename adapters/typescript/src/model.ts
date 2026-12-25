@@ -1,4 +1,4 @@
-import * as core from "./core.ts";
+import * as core from "./core/index.ts";
 import { among, languageName } from "./languages.ts";
 
 /** What a model produces: words to say, then `spoken`, then at most one note. */

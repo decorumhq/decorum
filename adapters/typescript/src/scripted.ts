@@ -1,4 +1,4 @@
-import type * as core from "./core.ts";
+import type * as core from "./core/index.ts";
 import { type Chunk, Declined, type Model, type Request } from "./model.ts";
 
 /** What a scripted model does in one call: say something, note something, or both. */

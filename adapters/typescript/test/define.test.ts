@@ -332,19 +332,29 @@ test("a secret lookup never runs for a what-if, because the model could find out
   assert.deepEqual(tried, []);
 });
 
-test("an agent with too many paths through its needs is refused, because every step would take seconds", () => {
-  const layers = (deep: number) => {
-    let layer: Record<string, Fact<any>> = { a: ask("a"), b: ask("b"), c: ask("c") };
-    for (let d = 0; d < deep; d++) {
-      const needs = layer;
-      layer = Object.fromEntries(["a", "b", "c"].map((x) => [`${x}${d}`, lookup(`${x}${d}`, { needs, do: () => "x" })]));
-    }
-    return agent({ role: "x", can: { goal: act("do it", { needs: layer, confirm: false, do: () => true }) } });
+test("facts can share needs on many levels", async () => {
+  let layer: Record<string, Fact<any>> = { a: ask("a"), b: ask("b"), c: ask("c") };
+  for (let d = 0; d < 24; d++) {
+    const needs = layer;
+    layer = Object.fromEntries(["a", "b", "c"].map((x) => [`${x}${d}`, lookup(`${x}${d}`, { needs, do: () => "x" })]));
+  }
+  const did: string[] = [];
+  const stage = new Stage(agent({ role: "x", can: { goal: act("do it", { needs: layer, confirm: false, do: () => void did.push("goal") }) } }), {
+    script: [{ say: "Sure.", note: { want: "goal", facts: ["a", "b", "c"].map((x) => note(x, x, x)) } }, ...quiet],
+  });
+  await stage.begin();
+  await stage.says("a, b and c");
+  assert.deepEqual(did, ["goal"]);
+});
+
+test("an agent with too many facts in a row is refused, because the stack isn't deep enough for it in every language", () => {
+  const row = (length: number) => {
+    let last: Fact<any> = ask("f1");
+    for (let i = 2; i < length; i++) last = lookup(`f${i}`, { needs: { [`f${i - 1}`]: last }, do: () => "x" });
+    return () => agent({ role: "x", can: { goal: act("do it", { needs: { last }, confirm: false, do: () => true }) } });
   };
-  assert.ok(layers(5));
-  const start = performance.now();
-  assert.throws(() => layers(24), /there are \d+ paths through the needs of your facts, and more than 5000 .* lead to goal/);
-  assert.ok(performance.now() - start < 500);
+  assert.ok(row(100)());
+  assert.throws(row(101), /goal is the last of 101 facts in a row that each need the one before\. At most 100 in a row are possible/);
 });
 
 /* These are checked by the compiler: every line below an `@ts-expect-error` has to be a mistake. */

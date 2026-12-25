@@ -1,4 +1,4 @@
-import type * as core from "./core.ts";
+import type * as core from "./core/index.ts";
 import type { Conversation, Output } from "./conversation.ts";
 import { upTo } from "./text.ts";
 

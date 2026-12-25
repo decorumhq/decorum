@@ -1,5 +1,5 @@
 import OpenAI from "openai";
-import type * as core from "./core.ts";
+import type * as core from "./core/index.ts";
 import { chunksOf, Declined, type Model, reader, turnsOf, type Usage, withoutThoughts } from "./model.ts";
 
 /** The options of `openai`. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import * as core from "../src/core.ts";
+import * as core from "../src/core/index.ts";
 import { act, type Agent, agent, ask, choices, type Entry, type Line, lookup, number, pick, type Request, say, ScriptedModel, watch } from "../src/index.ts";
 import { random } from "./random.ts";
 import { Stage } from "./stage.ts";

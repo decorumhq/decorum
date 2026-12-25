@@ -1,4 +1,4 @@
-import * as core from "./core.ts";
+import * as core from "./core/index.ts";
 import { configOfKind, type Kind, type KindConfig, text as anything, yesNo } from "./kinds.ts";
 import { languageName, type Words, wordsIn } from "./languages.ts";
 import { oneLine } from "./text.ts";
@@ -732,7 +732,6 @@ export function agent(options: AgentOptions): Agent {
   for (const name of doubtful) {
     problems.push(`${name} is optional, but a no would block whatever needs it. Write answered(${name}) if any answer is fine, or is(${name}, true) if it must be a yes`);
   }
-  if (problems.length === 0) problems.push(...tangled(spec));
   // `payAgreed` is our internal name for the confirm line of `pay`, so the messages say `pay` instead.
   const found = () => core.agentAllProblems(spec).map((problem) =>
     problem.replace(/^"([\w-]+)": /, "in $1: ").replaceAll(/[\p{L}\p{N}_]+/gu, (word) => agreements.get(word) ?? word),
@@ -741,30 +740,6 @@ export function agent(options: AgentOptions): Agent {
   const all = [...new Set(problems.length > 0 ? problems : found())];
   if (all.length > 0) throw new AgentError(all);
   return { spec, makers, options };
-}
-
-/** The maximum number of paths from what users can ask for, and from your texts, down to what they need. Every step of a conversation goes
- * through all of them, which takes about 20 ms for this many. */
-const mostWays = 5000;
-
-/** Reports an agent with too many paths through its needs. When facts share needs on several levels, the number of
- * paths grows very quickly. */
-function tangled({ facts, can, always }: core.Agent): string[] {
-  const needsOf = new Map(facts.map((fact) => [fact.name, core.factNeeded(fact)]));
-  const ways = new Map<string, number>();
-  const count = (name: string): number => {
-    const before = ways.get(name);
-    if (before !== undefined) return before;
-    ways.set(name, 0); // If it needs itself, that is reported elsewhere.
-    const all = (needsOf.get(name) ?? []).reduce((sum, need) => sum + count(need), 1);
-    ways.set(name, all);
-    return all;
-  };
-  const top = [...new Set([...can, ...always, ...facts.filter(({ how }) => how.kind === "know").map(({ name }) => name)])];
-  const total = top.reduce((sum, name) => sum + count(name), 0);
-  if (total <= mostWays) return [];
-  const [worst] = top.toSorted((a, b) => count(b) - count(a));
-  return [`there are ${total} paths through the needs of your facts, and more than ${mostWays} make every step too slow. Most of them lead to ${worst}. Give it fewer needs that depend on the same facts`];
 }
 
 const wordsOf = (made: Made): readonly (Words | undefined)[] => {
