@@ -45,10 +45,17 @@ def unread (p : Program) : List String :=
   let known := tests.flatMap fun f => f.decls.flatMap (·.refs)
   ((core.flatMap (·.decls)).filter fun d => d.table?.isSome && !known.contains d.name).map (toString ·.name)
 
+/-- On Linux, `lake exe` makes every program look for libraries among Lean's first, and some of those are too old for Elixir. -/
+def formatterEnv : IO (Array (String × Option String)) := do
+  let some path ← IO.getEnv "LD_LIBRARY_PATH" | return #[]
+  let lean := (← findSysroot).toString
+  let others := (path.splitOn ":").filter (!·.startsWith lean)
+  return #[("LD_LIBRARY_PATH", if others.isEmpty then none else some (":".intercalate others))]
+
 /-- Runs the language's own formatter. -/
 def layout (l : Language) (code : String) : IO String := do
   let some (cmd, args) := l.format | return code
-  let child ← IO.Process.spawn { cmd, args, stdin := .piped, stdout := .piped, stderr := .piped }
+  let child ← IO.Process.spawn { cmd, args, env := ← formatterEnv, stdin := .piped, stdout := .piped, stderr := .piped }
   let (stdin, child) ← child.takeStdin
   let out ← IO.asTask (child.stdout.readToEnd) .dedicated
   stdin.putStr code
@@ -66,7 +73,7 @@ def layout (l : Language) (code : String) : IO String := do
 /-- 127 is how a shell says that there's no such command. -/
 def hasFormatter (l : Language) : IO Bool := do
   let some (cmd, args) := l.format | return true
-  try return (← IO.Process.output { cmd, args } (some "")).exitCode != 127
+  try return (← IO.Process.output { cmd, args, env := ← formatterEnv } (some "")).exitCode != 127
   catch _ => return false
 
 partial def filesIn (dir : System.FilePath) : IO (List System.FilePath) := do
