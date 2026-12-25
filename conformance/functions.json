@@ -1,0 +1,17 @@
+{
+  "commit": "2627fe4",
+  "node": "24.11.1",
+  "icu": "77.1",
+  "cldr": "47.0",
+  "tz": "2025b",
+  "unicode": "16.0",
+  "lines": {
+    "agents": 779,
+    "kinds": 310,
+    "text": 262,
+    "models": 507,
+    "providers": 269,
+    "remote": 157,
+    "evals": 183
+  }
+}
