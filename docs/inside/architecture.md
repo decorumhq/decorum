@@ -1,10 +1,11 @@
 ---
 title: Architecture
-description: How the Lean core becomes the TypeScript you run, what the engine does with each event, how to port it to another language, and related work.
+description: How the Lean core becomes the code you run, what the engine does with each event, how the generated code is tested, and related work.
 order: 81
 ---
 
-This page is for anyone who wants to read or change the source of the engine, or bring Decorum to another programming language.
+This page is for anyone who wants to read or change the source of the engine. [Adding a language](languages.md) shows how to print it in another
+programming language.
 
 ## Overview
 
@@ -31,6 +32,7 @@ it, and we can prove things about it.
 | | |
 |---|---|
 | [`core/Decorum/Agent.lean`](../../core/Decorum/Agent.lean) | what an agent is: a list of facts |
+| [`Order.lean`](../../core/Decorum/Order.lean) | sorting facts so that each comes after what it needs |
 | [`State.lean`](../../core/Decorum/State.lean) | what the engine remembers, including the notebook |
 | [`Plan.lean`](../../core/Decorum/Plan.lean) | working backwards from what is wanted |
 | [`Brief.lean`](../../core/Decorum/Brief.lean) | what the model is told |
@@ -280,17 +282,22 @@ said last](../build/running-it.md#when-the-user-leaves), and any code that would
 - The engine doesn't ask any questions. An act with a `confirm` line is only done if the user's last words were the answer to it.
 - The conversation is over as soon as no call, no reading and no work is running.
 
-## From Lean to TypeScript
+## From Lean to the other languages
 
 `Render.Extract` reads the definitions of the core from Lean itself and turns them into a small intermediate language
-([`Ir.lean`](../../core/Render/Ir.lean)). It has plain data, pure functions and pattern matching, but no generics and no effects.
-`Render.TypeScript` prints that as TypeScript, including the comments. The result is checked in, so you don't need Lean to use the
+([`Ir.lean`](../../core/Render/Ir.lean)). It has plain data, pure functions and pattern matching, but no generics and no effects. A
+printer for each language turns that into code, including the comments. The result is checked in, so you don't need Lean to use the
 library.
 
+Some definitions in the core, such as `todo` in `Plan.lean`, are written so that the proofs are easy to follow, but take far too long if
+many facts share their needs. Each of these is followed by a faster one and a theorem marked `@[csimp]`, which says that both always give
+the same result. Lean compiles the faster one, and `Extract` translates it. The guarantees are proved about the simple one.
+
 The generator isn't verified, so we test its output. [`Traces.lean`](../../core/Conformance/Traces.lean) runs random agents with random
-events, most of them plausible and some of them absurd, and writes down the state after each step. `replay.ts` runs the same events
-through the TypeScript core, and the states have to match in every detail. Some traces are stored in the repository, and `check.sh` and CI
-generate new ones on every run.
+events, most of them plausible and some of them absurd, and a few agents with 40 facts or more that need each other in many ways. It
+writes down the state after each step. A small program in each language runs the same events through its own core, and the states have to
+match in every detail. Some traces are stored in the repository, and `check.sh` and CI generate new ones on every run. Every basic
+operation, such as splitting a text, is also tested on its own.
 
 We also do this in the other direction. [`Again.lean`](../../core/Conformance/Again.lean) reads the log of every conversation from the
 tests and takes the same steps. Those conversations have better agents and get further than random ones.
@@ -298,17 +305,7 @@ tests and takes the same steps. Those conversations have better agents and get f
 [Cedar](https://arxiv.org/abs/2407.01688), the authorization language, works this way too. Its authors report four bugs found by proof,
 and 21 more found by testing the implementation against the model and its properties. The two methods find different bugs, so we use both.
 
-## Porting Decorum to another language
-
-TypeScript is the only target so far. To add another one:
-
-1. Write `core/Render/<Language>.lean`, a printer for `Ir.lean`. That file is the only one it has to know. The printer for TypeScript has
-   about 500 lines.
-2. Port the prelude. It's a handful of functions like division, where Lean does something other than the obvious operator.
-3. Write the equivalent of `replay.ts`. Make the stored traces pass first, and then new ones.
-4. Write the shell and a configuration language by hand, so that they feel natural in that language.
-
-Steps 1 to 3 give you an engine with the same behavior. The theorems don't have to be proved again.
+[Adding a language](languages.md) goes through what a new language needs.
 
 ## Related work
 
