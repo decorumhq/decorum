@@ -228,6 +228,384 @@ def todo (a : Agent) (s : State) : Nat → String → List Todo
 def plan (a : Agent) (s : State) (name : String) : List Todo :=
   (todo a s a.depth name).foldl (fun all t => if all.any fun x => x == t then all else all ++ [t]) []
 
+/-- `Fact.holds`, if `live` has everything that is known now. -/
+def Fact.holdsIn (f : Fact) (live : List Known) : Bool :=
+  match f.how with
+  | .know _ => f.allNeeds.all fun group => group.any fun way => way.all fun n => n.holdsIn live
+  | _ => live.any fun k => k.fact == f.name
+
+/-- The facts that `todo` looks at next after `name`, and perhaps some more. -/
+def Agent.openNeeds (a : Agent) (live : List Known) (name : String) : List String :=
+  match a.find name with
+  | none => []
+  | some f =>
+    if f.holdsIn live then [] else
+    f.needed.filter fun n => !(live.any fun k => k.fact == n) || (a.find n).isNone
+
+/-- Everything that has to be worked out for `names`. `web` has what was found on the levels above. -/
+def Agent.openWeb (a : Agent) (live : List Known) : Nat → Web → List String → Web
+  | 0, web, _ => web
+  | fuel + 1, web, names =>
+    if names.isEmpty then web else
+    let level : Web := names.map fun name => { name := name, needs := a.openNeeds live name }
+    let web := level ++ web
+    a.openWeb live fuel web (unseen (web.map fun x => x.name) (level.flatMap fun x => x.needs))
+
+/-- `Agent.covers`, if `reach` says which facts each name leads to. -/
+def coversBy (reach : List (String × List String)) (fact : String) (way : Way) : Bool :=
+  way.any fun n => lists reach n.fact fact
+
+/-- `sorted`, if `reach` says which of the facts in `leaning` each name leads to. -/
+def sortedBy (a : Agent) (f : Fact) (s : State) (reach : List (String × List String)) (group : List Way) : List Way :=
+  if group.length < 2 then group else
+  let ways := (f.allNeeds.flatMap fun group => group).filter fun way => !way.any fun n => a.isConfirm n.fact
+  match s.leaning.find? fun fact => group.any (coversBy reach fact) && (ways.filter (coversBy reach fact)).length == 1 with
+  | none => group
+  | some fact => group.filter (coversBy reach fact) ++ group.filter fun way => !coversBy reach fact way
+
+/-- The steps that were found for `name`. -/
+def stepsIn (found : List (String × List Todo)) (name : String) : List Todo :=
+  ((found.find? fun x => x.1 == name).map fun x => x.2).getD []
+
+/-- `todo` for a single name, if `found` has the steps for everything it needs. -/
+def stepsFor (a : Agent) (s : State) (live : List Known) (reach : List (String × List String))
+    (found : List (String × List Todo)) (name : String) : List Todo :=
+  match a.find name with
+  | none => [.stuck name "there is no such fact"]
+  | some f =>
+    if f.holdsIn live then [] else
+    let stop := settledWork a f s
+    if !stop.isEmpty then stop else
+    let first := f.allNeeds.flatMap fun group =>
+      if group.any fun way => way.all fun n => n.holdsIn live then [] else
+      bestWay name ((sortedBy a f s reach group).map fun way => way.flatMap fun n =>
+        if n.holdsIn live then [] else
+        match live.find? fun k => k.fact == n.fact, a.find n.fact with
+        | some k, some g => [g.unfit k.value (k.value.textIn (a.spoken s.known))]
+        | _, _ => stepsIn found n.fact)
+    if !first.isEmpty then first else finalStep a f s
+
+/-- Each step once. -/
+def distinctSteps (steps : List Todo) : List Todo :=
+  steps.foldl (fun all t => if all.any fun x => x == t then all else all ++ [t]) []
+
+/-- The steps for each of `names`, given the ones that were found before. -/
+def stepsForAll (a : Agent) (s : State) (live : List Known) (reach : List (String × List String)) (names : List String)
+    (found : List (String × List Todo)) : List (String × List Todo) :=
+  names.map fun name => (name, distinctSteps (stepsFor a s live reach found name))
+
+/-- Which of the facts in `leaning` everything leads to, if there's more than one way to any of `names`. Otherwise
+nobody asks. -/
+def reachFor (a : Agent) (s : State) (names : List String) : List (String × List String) :=
+  if s.leaning.isEmpty then [] else
+  if names.any fun name => (((a.find name).map fun f => f.needs).getD []).any fun group => 1 < group.length
+  then a.reach s.leaning else []
+
+/-- If needs go round in circles, there is no order, and the steps are worked out again for every level. -/
+def planFast (a : Agent) (s : State) (name : String) : List Todo :=
+  let live := counting s.known
+  let order := (a.openWeb live a.depth [] [name]).order
+  if order.left.isEmpty && order.names.length ≤ a.depth then
+    let reach := reachFor a s order.names
+    stepsIn (order.names.foldl (fun found x => (x, distinctSteps (stepsFor a s live reach found x)) :: found) []) name
+  else
+    let names := unseen [] (name :: a.facts.flatMap fun f => f.name :: f.needed)
+    let reach := reachFor a s names
+    let start := names.map fun x => (x, [Todo.stuck x "its needs go round in circles"])
+    stepsIn (stepsForAll a s live reach names (a.facts.foldl (fun found _ => stepsForAll a s live reach names found) start)) name
+
+/-- The body of `todo`, with `rest` for the facts below. -/
+def todoWith (a : Agent) (s : State) (rest : String → List Todo) (name : String) : List Todo :=
+  match a.find name with
+  | none => [.stuck name "there is no such fact"]
+  | some f =>
+    if f.holds s then [] else
+    let stop := settledWork a f s
+    if !stop.isEmpty then stop else
+    let first := f.allNeeds.flatMap fun group =>
+      if group.any fun way => way.all fun n => n.holds s.known then [] else
+      bestWay name ((sorted a f s group).map fun way => way.flatMap fun n =>
+        if n.holds s.known then [] else
+        match look s.known n.fact, a.find n.fact with
+        | some k, some g => [g.unfit k.value (k.value.textIn (a.spoken s.known))]
+        | _, _ => rest n.fact)
+    if !first.isEmpty then first else finalStep a f s
+
+theorem todo_succ (a : Agent) (s : State) (fuel : Nat) (name : String) :
+    todo a s (fuel + 1) name = todoWith a s (todo a s fuel) name := by
+  conv => lhs; unfold todo
+  rfl
+
+theorem bestWay_dedup (name : String) (f g : Way → List Todo) (ways : List Way) (h : ∀ w ∈ ways, dedup (f w) = dedup (g w)) :
+    dedup (bestWay name (ways.map f)) = dedup (bestWay name (ways.map g)) := by
+  have same : ∀ p : Todo → Bool, ∀ w ∈ ways, (f w).any p = (g w).any p := by
+    intro p w hw; rw [← any_dedup (f w), h w hw, any_dedup]
+  have find : ∀ (p : Todo → Bool) (l : List Way), (∀ w ∈ l, dedup (f w) = dedup (g w)) →
+      ((l.map f).find? fun w => !w.any p).map dedup = ((l.map g).find? fun w => !w.any p).map dedup := by
+    intro p l hl
+    induction l with
+    | nil => rfl
+    | cons w l ih =>
+      have e : (f w).any p = (g w).any p := by rw [← any_dedup (f w), hl w (by simp), any_dedup]
+      simp only [List.map_cons, List.find?_cons, e]
+      cases (g w).any p
+      · simp [hl w (by simp)]
+      · simpa using ih fun x hx => hl x (by simp [hx])
+  have one := find (fun t => t.isStuck || t.isDetour) ways h
+  have two := find Todo.isStuck ways h
+  unfold bestWay
+  revert one two
+  generalize ((ways.map f).find? fun way => !way.any fun t => t.isStuck || t.isDetour) = f1
+  generalize ((ways.map g).find? fun way => !way.any fun t => t.isStuck || t.isDetour) = g1
+  generalize ((ways.map f).find? fun way => !way.any Todo.isStuck) = f2
+  generalize ((ways.map g).find? fun way => !way.any Todo.isStuck) = g2
+  intro one two
+  cases f1 <;> cases g1 <;> simp at one
+  · cases f2 <;> cases g2 <;> simp at two
+    · cases ways with
+      | nil => rfl
+      | cons w ws => simpa using h w (by simp)
+    · exact two
+  · exact one
+
+theorem todoWith_dedup (a : Agent) (s : State) (name : String) (f g : String → List Todo)
+    (h : ∀ fact, a.find name = some fact → fact.holds s = false → ∀ m ∈ fact.needed,
+      ((look s.known m).isSome && (a.find m).isSome) = false → dedup (f m) = dedup (g m)) :
+    dedup (todoWith a s f name) = dedup (todoWith a s g name) := by
+  unfold todoWith
+  cases find : a.find name with
+  | none => rfl
+  | some fact =>
+    simp only
+    split
+    · rfl
+    rename_i open_
+    have h := h fact find (by simpa using open_)
+    split
+    · rfl
+    have first : ∀ group ∈ fact.allNeeds,
+        dedup (if group.any fun way => way.all fun n => n.holds s.known then [] else
+          bestWay name ((sorted a fact s group).map fun way => way.flatMap fun n =>
+            if n.holds s.known then [] else
+            match look s.known n.fact, a.find n.fact with
+            | some k, some g => [g.unfit k.value (k.value.textIn (a.spoken s.known))]
+            | _, _ => f n.fact)) =
+        dedup (if group.any fun way => way.all fun n => n.holds s.known then [] else
+          bestWay name ((sorted a fact s group).map fun way => way.flatMap fun n =>
+            if n.holds s.known then [] else
+            match look s.known n.fact, a.find n.fact with
+            | some k, some g => [g.unfit k.value (k.value.textIn (a.spoken s.known))]
+            | _, _ => g n.fact)) := by
+      intro group hg
+      split
+      · rfl
+      apply bestWay_dedup
+      intro way hw
+      apply dedup_flatMap
+      intro n hn
+      split
+      · rfl
+      split
+      · rfl
+      · rename_i no
+        refine h _ ?_ ?_; rotate_left
+        · cases one : look s.known n.fact <;> cases two : a.find n.fact <;> simp
+          exact no _ _ one two
+        have hw : way ∈ group := by
+          unfold sorted at hw
+          split at hw
+          · exact hw
+          split at hw
+          · exact hw
+          · simp only [List.mem_append, List.mem_filter] at hw
+            rcases hw with hw | hw <;> exact hw.1
+        exact List.mem_flatMap.mpr ⟨group, hg, List.mem_flatMap.mpr ⟨way, hw, List.mem_map.mpr ⟨n, hn, rfl⟩⟩⟩
+    have all := dedup_flatMap first
+    have empty := congrArg List.isEmpty all
+    rw [isEmpty_dedup, isEmpty_dedup] at empty
+    simp only [empty]
+    split
+    · exact all
+    · rfl
+
+theorem find_map (names : List String) (f : String → List Todo) {name : String} (h : name ∈ names) :
+    (((names.map fun n => (n, f n)).find? fun x => x.1 == name).map fun x => x.2).getD [] = f name := by
+  induction names with
+  | nil => simp at h
+  | cons n names ih =>
+    simp only [List.map_cons, List.find?_cons]
+    by_cases e : n = name
+    · simp [e]
+    · have : (n == name) = false := by simp [e]
+      simp only [this]
+      exact ih (by simpa [Ne.symm e] using h)
+
+theorem distinctSteps_eq (l : List Todo) : distinctSteps l = dedup l := rfl
+
+theorem live_any (known : List Known) (fact : String) : ((counting known).any fun k => k.fact == fact) = (look known fact).isSome := by
+  rw [← counting_find, Bool.eq_iff_iff, List.find?_isSome]; simp
+
+theorem Fact.holdsIn_eq (f : Fact) (s : State) : f.holdsIn (counting s.known) = f.holds s := by
+  unfold Fact.holdsIn Fact.holds Fact.ready
+  simp only [Need.holdsIn_eq, live_any]
+
+theorem coversBy_eq {a : Agent} {facts : List String} {fact : String} (h : fact ∈ facts) (way : Way) :
+    coversBy (a.reach facts) fact way = a.covers fact way := by
+  unfold coversBy Agent.covers; simp only [Agent.reach_eq h]
+
+theorem sortedBy_eq {a : Agent} {f : Fact} {s : State} {names : List String} (find : a.find f.name = some f) (mem : f.name ∈ names)
+    {group : List Way} (hg : group ∈ f.allNeeds) : sortedBy a f s (reachFor a s names) group = sorted a f s group := by
+  unfold sortedBy sorted
+  split
+  · rfl
+  rename_i many
+  unfold reachFor
+  split
+  · rename_i none_leaning; simp [List.isEmpty_iff.mp none_leaning]
+  have branches : (names.any fun name => (((a.find name).map fun f => f.needs).getD []).any fun group => 1 < group.length) = true := by
+    simp only [List.any_eq_true, decide_eq_true_eq]
+    refine ⟨f.name, mem, group, ?_, by omega⟩
+    simp only [find, Option.map_some, Option.getD_some]
+    unfold Fact.allNeeds at hg
+    split at hg
+    · rcases List.mem_cons.mp hg with rfl | hg
+      · simp at many
+      · exact hg
+    · exact hg
+  rw [ite_eq_left branches]
+  have same : ∀ fact ∈ s.leaning, coversBy (a.reach s.leaning) fact = a.covers fact := fun fact h => funext (coversBy_eq h)
+  have search : (s.leaning.find? fun fact => group.any (coversBy (a.reach s.leaning) fact)
+      && (((f.allNeeds.flatMap fun group => group).filter fun way => !way.any fun n => a.isConfirm n.fact).filter
+        (coversBy (a.reach s.leaning) fact)).length == 1)
+      = s.leaning.find? fun fact => group.any (a.covers fact) && f.telling a fact := by
+    refine find?_congr fun fact h => ?_
+    rw [same fact h, List.filter_filter]; rfl
+  simp only [search]
+  split
+  · rfl
+  · rename_i fact found
+    rw [same fact (List.mem_of_find?_eq_some found)]
+
+theorem stepsFor_eq {a : Agent} {s : State} {names : List String} {name : String} (mem : name ∈ names)
+    (found : List (String × List Todo)) :
+    stepsFor a s (counting s.known) (reachFor a s names) found name = todoWith a s (stepsIn found) name := by
+  unfold stepsFor todoWith
+  cases find : a.find name with
+  | none => rfl
+  | some f =>
+    have e : f.name = name := (Agent.find_some find).2
+    simp only [Fact.holdsIn_eq, Need.holdsIn_eq, counting_find]
+    have : (f.allNeeds.flatMap fun group =>
+        if group.any fun way => way.all fun n => n.holds s.known then [] else
+        bestWay name ((sortedBy a f s (reachFor a s names) group).map fun way => way.flatMap fun n =>
+          if n.holds s.known then [] else
+          match look s.known n.fact, a.find n.fact with
+          | some k, some g => [g.unfit k.value (k.value.textIn (a.spoken s.known))]
+          | _, _ => stepsIn found n.fact)) = f.allNeeds.flatMap fun group =>
+        if group.any fun way => way.all fun n => n.holds s.known then [] else
+        bestWay name ((sorted a f s group).map fun way => way.flatMap fun n =>
+          if n.holds s.known then [] else
+          match look s.known n.fact, a.find n.fact with
+          | some k, some g => [g.unfit k.value (k.value.textIn (a.spoken s.known))]
+          | _, _ => stepsIn found n.fact) := by
+      rw [List.flatMap_def, List.flatMap_def, List.map_congr_left fun group hg => by
+        rw [sortedBy_eq (e ▸ find) (e ▸ mem) hg]]
+    rw [this]
+
+/-- What `openWeb` finds is right. It may not be complete if it stops because of the depth, but then something that is
+needed is missing, and the names can't be sorted. -/
+theorem Agent.openWeb_mem {a : Agent} {live : List Known} : ∀ {fuel : Nat} {web : Web} {names : List String},
+    (∀ x ∈ web, x.needs = a.openNeeds live x.name) → ∀ x ∈ a.openWeb live fuel web names, x.needs = a.openNeeds live x.name
+  | 0, _, _, h => h
+  | fuel + 1, web, names, h => by
+    unfold Agent.openWeb
+    split
+    · exact h
+    · refine Agent.openWeb_mem fun x hx => ?_
+      rcases List.mem_append.mp hx with hx | hx
+      · obtain ⟨name, _, rfl⟩ := List.mem_map.mp hx; rfl
+      · exact h x hx
+
+theorem Agent.openWeb_more {a : Agent} {live : List Known} {x : Links} : ∀ {fuel : Nat} {web : Web} {names : List String},
+    x ∈ web → x ∈ a.openWeb live fuel web names
+  | 0, _, _, h => h
+  | fuel + 1, web, names, h => by
+    unfold Agent.openWeb
+    split
+    · exact h
+    · exact Agent.openWeb_more (List.mem_append.mpr (.inr h))
+
+theorem stepsIn_cons (found : List (String × List Todo)) (x name : String) (steps : List Todo) :
+    stepsIn ((x, steps) :: found) name = if x = name then steps else stepsIn found name := by
+  unfold stepsIn; rw [List.find?_cons]; split <;> simp_all
+
+theorem stepsForAll_eq {a : Agent} {s : State} {names : List String}
+    (closed : ∀ name ∈ names, ∀ f, a.find name = some f → ∀ m ∈ f.needed, m ∈ names) {fuel : Nat} {found : List (String × List Todo)}
+    (h : ∀ name ∈ names, stepsIn found name = dedup (todo a s fuel name)) : ∀ name ∈ names,
+    stepsIn (stepsForAll a s (counting s.known) (reachFor a s names) names found) name = dedup (todo a s (fuel + 1) name) := by
+  intro name hn
+  unfold stepsForAll
+  rw [stepsIn, find_map names (fun name => distinctSteps (stepsFor a s (counting s.known) (reachFor a s names) found name)) hn,
+    distinctSteps_eq, stepsFor_eq hn, todo_succ]
+  refine todoWith_dedup a s name _ _ fun f find _ m hm _ => ?_
+  rw [h m (closed name hn f find m hm), dedup_idem]
+
+theorem rounds_eq {a : Agent} {s : State} {names : List String}
+    (closed : ∀ name ∈ names, ∀ f, a.find name = some f → ∀ m ∈ f.needed, m ∈ names) :
+    ∀ (counter : List Fact) (fuel : Nat) (found : List (String × List Todo)),
+    (∀ name ∈ names, stepsIn found name = dedup (todo a s fuel name)) → ∀ name ∈ names,
+    stepsIn (counter.foldl (fun found _ => stepsForAll a s (counting s.known) (reachFor a s names) names found) found) name
+      = dedup (todo a s (fuel + counter.length) name)
+  | [], _, _, h => h
+  | _ :: counter, fuel, found, h => by
+    intro name hn
+    rw [List.foldl_cons, rounds_eq closed counter (fuel + 1) _ (stepsForAll_eq closed h) name hn, List.length_cons,
+      Nat.add_right_comm, Nat.add_assoc]
+
+@[csimp] theorem plan_fast : @plan = @planFast := by
+  funext a s name
+  have spec : plan a s name = dedup (todo a s a.depth name) := rfl
+  rw [spec]
+  unfold planFast
+  dsimp only
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨none_left, enough⟩ := h
+    generalize hweb : a.openWeb (counting s.known) a.depth [] [name] = web at *
+    have right : ∀ x ∈ web, x.needs = a.openNeeds (counting s.known) x.name := hweb ▸ Agent.openWeb_mem (by simp)
+    have here : name ∈ web.order.names := by
+      refine Web.order_all none_left (x := ⟨name, a.openNeeds (counting s.known) name⟩) ?_
+      rw [← hweb]; unfold Agent.depth Agent.openWeb
+      exact Agent.openWeb_more (by simp)
+    generalize hall : reachFor a s web.order.names = reach
+    have all := Web.InOrder.fold 0 (value := fun fuel x => dedup (todo a s fuel x)) (get := stepsIn)
+      (add := fun found x => (x, distinctSteps (stepsFor a s (counting s.known) reach found x)) :: found) (start := [])
+      (fun found x y ne => by rw [stepsIn_cons, ite_eq_right (Ne.symm ne)])
+      (fun names found x needs sorted mem ready below other fuel enough => by
+        have hx : x ∈ web.order.names := Web.order_all none_left mem
+        rw [stepsIn_cons, ite_eq_left rfl, distinctSteps_eq, ← hall, stepsFor_eq hx, todo_succ]
+        refine todoWith_dedup a s x _ _ fun f find unknown m hm free => ?_
+        rw [below m (ready m ?_) fuel enough, dedup_idem]
+        rw [show needs = a.openNeeds (counting s.known) x from right _ mem]
+        simp only [Agent.openNeeds, find, Fact.holdsIn_eq, unknown, live_any]
+        refine List.mem_filter.mpr ⟨hm, ?_⟩
+        revert free
+        cases (look s.known m).isSome <;> cases (a.find m) <;> simp)
+      web.order_sound.1.sorted
+    exact (all.1 name here _ enough).symm
+  · have closed : ∀ x ∈ unseen [] (name :: a.facts.flatMap fun f => f.name :: f.needed), ∀ f, a.find x = some f →
+        ∀ m ∈ f.needed, m ∈ unseen [] (name :: a.facts.flatMap fun f => f.name :: f.needed) := by
+      intro x _ f find m hm
+      refine mem_unseen.mpr ⟨List.mem_cons_of_mem _ (List.mem_flatMap.mpr ⟨f, (Agent.find_some find).1, ?_⟩), by simp⟩
+      exact List.mem_cons_of_mem _ hm
+    have here : name ∈ unseen [] (name :: a.facts.flatMap fun f => f.name :: f.needed) := mem_unseen.mpr (by simp)
+    generalize unseen [] (name :: a.facts.flatMap fun f => f.name :: f.needed) = names at *
+    refine Eq.trans ?_ (stepsForAll_eq closed (rounds_eq (s := s) closed a.facts 0
+      (names.map fun x => (x, [Todo.stuck x "its needs go round in circles"])) fun x hx => ?_) name here).symm
+    · simp [Agent.depth]
+    · rw [stepsIn, find_map names (fun x => [Todo.stuck x "its needs go round in circles"]) hx]; rfl
+
 /-- Everything that is missing for the user's requests, except for a yes. Only the user can give that,
 whatever the application supplies. -/
 def lacking (a : Agent) (s : State) : List String :=
@@ -241,6 +619,22 @@ def arrived (a : Agent) (s : State) : List String :=
 /-- The steps for the current request. This is the latest one that isn't stuck. -/
 def focus (a : Agent) (s : State) : List Todo :=
   ((s.wants.map fun w => plan a s w).find? fun way => !way.any Todo.isStuck).getD []
+
+/-- This makes no plans for the requests after that one. -/
+def focusFast (a : Agent) (s : State) : List Todo :=
+  (s.wants.findSome? fun w =>
+    let way := plan a s w
+    if way.any Todo.isStuck then none else some way).getD []
+
+@[csimp] theorem focus_fast : @focus = @focusFast := by
+  funext a s
+  unfold focus focusFast
+  congr 1
+  induction s.wants with
+  | nil => rfl
+  | cons w wants ih =>
+    simp only [List.map_cons, List.find?_cons, List.findSome?_cons, ih]
+    cases (plan a s w).any Todo.isStuck <;> rfl
 
 /-- The facts that the model should get from the user. -/
 def missing (a : Agent) (s : State) : List String :=

@@ -42,12 +42,66 @@ between. -/
 def Agent.takes (a : Agent) (name : String) : List String :=
   a.facts.filterMap fun f => if f.open && a.leads a.depth name f.name then some f.name else none
 
+def Agent.takesFast (a : Agent) (name : String) : List String :=
+  let below := a.below a.depth [] [name]
+  a.facts.filterMap fun f => if f.open && below.contains f.name then some f.name else none
+
+@[csimp] theorem Agent.takes_fast : @Agent.takes = @Agent.takesFast := by
+  funext a name
+  unfold Agent.takes Agent.takesFast
+  rw [Agent.leads_fast]; rfl
+
 /-- Whether every way to `name` needs `fact`. -/
 def Agent.requires (a : Agent) : Nat → String → String → Bool
   | 0, _, _ => false
   | fuel + 1, name, fact =>
     name == fact || (((a.find name).map fun f => f.allNeeds).getD []).any fun group =>
       group.all fun way => way.any fun n => a.requires fuel n.fact fact
+
+/-- The names that need `fact` whichever way is taken, if needs are followed `fuel` levels down. -/
+def Agent.requiring (a : Agent) (fact : String) : Nat → List String
+  | 0 => []
+  | fuel + 1 =>
+    let found := a.requiring fact fuel
+    fact :: (a.facts.map fun f => f.name).filter fun name =>
+      (((a.find name).map fun f => f.allNeeds).getD []).any fun group =>
+        group.all fun way => way.any fun n => found.contains n.fact
+
+def Agent.requiresFast (a : Agent) (fuel : Nat) (name fact : String) : Bool :=
+  (a.requiring fact fuel).contains name
+
+theorem Agent.requires_succ (a : Agent) (fuel : Nat) (name fact : String) :
+    a.requires (fuel + 1) name fact = (name == fact || (((a.find name).map fun f => f.allNeeds).getD []).any fun group =>
+      group.all fun way => way.any fun n => a.requires fuel n.fact fact) := rfl
+
+theorem Agent.requires_unknown {a : Agent} {name : String} (h : a.find name = none) (fuel : Nat) (fact : String) :
+    a.requires (fuel + 1) name fact = (name == fact) := by
+  simp [Agent.requires_succ, h]
+
+@[csimp] theorem Agent.requires_fast : @Agent.requires = @Agent.requiresFast := by
+  funext a fuel name fact
+  unfold Agent.requiresFast
+  induction fuel generalizing name with
+  | zero => rfl
+  | succ fuel ih =>
+    have same : (fun name => a.requires fuel name fact) = fun name => (a.requiring fact fuel).contains name := funext ih
+    rw [Agent.requires_succ, Agent.requiring, Bool.eq_iff_iff]
+    simp only [ih, Bool.or_eq_true, List.contains_iff_mem, List.mem_cons, List.mem_filter, beq_iff_eq]
+    refine or_congr Iff.rfl ⟨fun h => ⟨?_, h⟩, fun h => h.2⟩
+    cases known : a.find name with
+    | none => simp [known] at h
+    | some f => exact List.mem_map.mpr ⟨f, (Agent.find_some known).1, (Agent.find_some known).2⟩
+
+/-- Finds out for every name which of `facts` it needs whichever way is taken. That's faster than calling
+`requires` for each of them. -/
+def Agent.musts (a : Agent) (facts : List String) : List (String × List String) :=
+  let order := a.web.order
+  if order.left.isEmpty then
+    order.names.foldl (fun found name =>
+      let groups := ((a.find name).map fun f => f.allNeeds).getD []
+      (name, facts.filter fun fact => groups.any fun group => group.all fun way => way.any fun n => lists found n.fact fact)
+        :: found) []
+  else a.facts.map fun f => (f.name, facts.filter fun fact => a.requires a.depth f.name fact)
 
 /-- What the user can ask for, and which facts that takes from them. Without this list, models ask for things
 that other companies would need for the same request. -/
@@ -59,6 +113,95 @@ def Agent.menu (a : Agent) : List String :=
       ++ (if some.isEmpty then [] else ["in some cases " ++ ", ".intercalate some])
     name ++ ": " ++ f.about ++ (if parts.isEmpty then " (there is nothing to ask them for)"
       else " (takes " ++ ", and ".intercalate parts ++ ")")
+
+def Agent.menuFast (a : Agent) : List String :=
+  let musts := a.musts ((a.facts.filter fun f => f.open).map fun f => f.name)
+  a.can.filterMap fun name => (a.find name).map fun f =>
+    let takes := a.takes name
+    let all := takes.filter fun x => lists musts name x
+    let some := takes.filter fun x => !lists musts name x
+    let parts := (if all.isEmpty then [] else [", ".intercalate all])
+      ++ (if some.isEmpty then [] else ["in some cases " ++ ", ".intercalate some])
+    name ++ ": " ++ f.about ++ (if parts.isEmpty then " (there is nothing to ask them for)"
+      else " (takes " ++ ", and ".intercalate parts ++ ")")
+
+theorem Agent.musts_eq {a : Agent} {facts : List String} {fact : String} (mem : fact ∈ facts) (name : String) :
+    lists (a.musts facts) name fact = a.requires a.depth name fact := by
+  unfold Agent.musts Agent.depth
+  dsimp only
+  split
+  · rename_i none_left
+    have all := Web.InOrder.fold 1 (value := fun fuel x => a.requires fuel x fact) (get := fun found x => lists found x fact)
+      (add := fun found x => (x, facts.filter fun fact => (((a.find x).map fun f => f.allNeeds).getD []).any fun group =>
+        group.all fun way => way.any fun n => lists found n.fact fact) :: found) (start := [])
+      (fun found x y ne => by simp [lists, Ne.symm ne])
+      (fun names found x needs sorted inWeb ready below other fuel enough => by
+        have each : ∀ n ∈ a.neededBy x, lists found n fact = a.requires fuel n fact := by
+          intro n hn
+          cases known : a.find n with
+          | some f =>
+            refine below n (ready n ?_) fuel enough
+            rw [(Agent.mem_web inWeb).2]; exact List.mem_filter.mpr ⟨hn, by simp [known]⟩
+          | none =>
+            obtain ⟨fuel, rfl⟩ : ∃ m, fuel = m + 1 := ⟨fuel - 1, by omega⟩
+            rw [Agent.requires_unknown known, other]; · simp [lists]
+            intro hn; obtain ⟨_, h⟩ := sorted.mem hn
+            simpa [known] using (Agent.mem_web h).1
+        have next : ((((a.find x).map fun f => f.allNeeds).getD []).any fun group => group.all fun way => way.any fun n => lists found n.fact fact)
+            = (((a.find x).map fun f => f.allNeeds).getD []).any fun group => group.all fun way => way.any fun n => a.requires fuel n.fact fact := by
+          cases known : a.find x with
+          | none => rfl
+          | some f =>
+            simp only [Option.map_some, Option.getD_some]
+            refine any_congr fun group hg => all_congr fun way hw => any_congr fun n hn => each n.fact ?_
+            simp only [Agent.neededBy, known, Option.map_some, Option.getD_some, Fact.needed, List.mem_flatMap, List.mem_map]
+            exact ⟨group, hg, way, hw, n, hn, rfl⟩
+        rw [Agent.requires_succ, ← next]
+        simp only [lists, List.find?_cons, beq_self_eq_true, Option.map_some, Option.getD_some]
+        congr 1
+        rw [Bool.eq_iff_iff, List.contains_iff_mem, List.mem_filter]
+        exact ⟨fun h => h.2, fun h => ⟨mem, h⟩⟩)
+      a.web.order_sound.1.sorted
+    by_cases here : name ∈ a.web.order.names
+    · refine all.1 name here _ ?_
+      have := a.web.order_size
+      simp only [Agent.web, List.length_map] at this ⊢; omega
+    · refine Eq.trans (all.2 name here) ?_
+      cases known : a.find name with
+      | none => rw [Agent.requires_unknown known]; simp [lists]
+      | some f => obtain ⟨_, h⟩ := Agent.web_mem known; exact absurd (Web.order_all none_left h) here
+  · unfold lists
+    rw [List.find?_map]
+    simp only [Function.comp_def]
+    cases known : a.facts.find? fun f => f.name == name with
+    | none => rw [Agent.requires_unknown known]; simp
+    | some f =>
+      have e : f.name = name := (Agent.find_some known).2
+      simp only [Option.map_some, Option.getD_some, e]
+      rw [Bool.eq_iff_iff]
+      simp only [Bool.or_eq_true, List.contains_iff_mem, List.mem_filter, beq_iff_eq]
+      exact ⟨fun h => h.elim (fun h => by simp [Agent.requires_succ, h]) (·.2), fun h => .inr ⟨mem, h⟩⟩
+
+@[csimp] theorem Agent.menu_fast : @Agent.menu = @Agent.menuFast := by
+  funext a
+  unfold Agent.menu Agent.menuFast
+  have same : ∀ name, ∀ x ∈ a.takes name, lists (a.musts ((a.facts.filter fun f => f.open).map fun f => f.name)) name x
+      = a.requires a.depth name x := by
+    intro name x hx
+    refine Agent.musts_eq ?_ name
+    simp only [Agent.takes, List.mem_filterMap] at hx
+    obtain ⟨f, hf, h⟩ := hx
+    split at h
+    · rename_i needed
+      simp only [Bool.and_eq_true] at needed
+      cases h; exact List.mem_map.mpr ⟨f, List.mem_filter.mpr ⟨hf, needed.1⟩, rfl⟩
+    · cases h
+  congr 1; funext name; congr 1; funext f
+  dsimp only
+  have all := List.filter_congr (same name)
+  have some := List.filter_congr (p := fun x => !lists (a.musts ((a.facts.filter fun f => f.open).map fun f => f.name)) name x)
+    (q := fun x => !a.requires a.depth name x) (l := a.takes name) fun x hx => by rw [same name x hx]
+  rw [all, some]
 
 /-- The facts that the model can note. -/
 def Agent.notable (a : Agent) : List String :=
@@ -241,8 +384,9 @@ is only told what that is. If it also knew what else the request takes, it would
 it will be done. -/
 def wantLines (a : Agent) (s : State) : List String :=
   s.wants.flatMap fun w =>
-    let stuck := (plan a s w).filter Todo.isStuck
-    if stuck.isEmpty then ["They want " ++ a.aboutOf w ++ "."] ++ (plan a s w).filterMap fun t => t.describe a s
+    let way := plan a s w
+    let stuck := way.filter Todo.isStuck
+    if stuck.isEmpty then ["They want " ++ a.aboutOf w ++ "."] ++ way.filterMap fun t => t.describe a s
     else ["They want " ++ a.aboutOf w ++ ". It cannot be done now. Do not promise it, ask for nothing that it takes, and do not offer to try it again."]
       ++ stuck.filterMap fun t => t.describe a s
 

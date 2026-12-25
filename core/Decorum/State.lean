@@ -1,4 +1,5 @@
 import Decorum.Agent
+import Decorum.Text.Ops
 
 /-!
 # What the engine remembers
@@ -519,6 +520,185 @@ when the old value comes back. -/
 def look (known : List Known) (fact : String) : Option Known :=
   alive (known.length + 1) known fact
 
+/-- Whether an entry counts, if `live` has everything that counts among its inputs. -/
+def Known.counts (k : Known) (live : List Known) : Bool :=
+  !k.spent && k.inputs.all fun i =>
+    match live.find? fun x => x.fact == i.fact with
+    | some x => x.value.data == i.value.data
+    | none => k.firm
+
+/-- The facts in the notebook, and which others in it each of them was made from. The oldest come first. -/
+def origins (known : List Known) : Web :=
+  known.reverse.map fun k =>
+    let inputs := ((known.find? fun x => x.fact == k.fact).map fun x => x.inputs).getD []
+    { name := k.fact, needs := (inputs.map fun i => i.fact).filter fun fact => known.any fun x => x.fact == fact }
+
+/-- Adds the entry for `fact` to `live` if it counts. -/
+def addLive (known live : List Known) (fact : String) : List Known :=
+  match known.find? fun k => k.fact == fact with
+  | some k => if k.counts live then k :: live else live
+  | none => live
+
+/-- Checks all entries, given the ones that counted so far. -/
+def recount (known live : List Known) : List Known :=
+  (known.filterMap fun k => known.find? fun x => x.fact == k.fact).filter fun k => k.counts live
+
+/-- All entries that count. If entries were made from each other in a circle, there is no order, and they're
+checked as often as `alive` would do it. -/
+def counting (known : List Known) : List Known :=
+  let order := (origins known).order
+  if order.left.isEmpty then order.names.foldl (fun live fact => addLive known live fact) []
+  else recount known (known.foldl (fun live _ => recount known live) [])
+
+def lookFast (known : List Known) (fact : String) : Option Known :=
+  match known.find? fun k => k.fact == fact with
+  | none => none
+  | some k =>
+    if k.inputs.isEmpty then if k.spent then none else some k
+    else (counting known).find? fun x => x.fact == fact
+
+theorem alive_succ (fuel : Nat) (known live : List Known) (fact : String)
+    (h : ∀ k, known.find? (fun k => k.fact == fact) = some k → ∀ i ∈ k.inputs,
+      live.find? (fun x => x.fact == i.fact) = alive fuel known i.fact) :
+    alive (fuel + 1) known fact = (known.find? fun k => k.fact == fact).filter fun k => k.counts live := by
+  conv => lhs; unfold alive
+  cases found : known.find? fun k => k.fact == fact with
+  | none => rfl
+  | some k =>
+    have same : (k.inputs.all fun i => match alive fuel known i.fact with
+        | some x => x.value.data == i.value.data
+        | none => k.firm) = k.inputs.all fun i => match live.find? fun x => x.fact == i.fact with
+        | some x => x.value.data == i.value.data
+        | none => k.firm := by
+      rw [Bool.eq_iff_iff]; simp only [List.all_eq_true]
+      constructor <;> intro all i hi <;> have := all i hi <;> rw [h k found i hi] at * <;> exact this
+    simp only [same, Option.filter, Known.counts]
+    rfl
+
+theorem recount_find (known live : List Known) (fact : String) :
+    (recount known live).find? (fun k => k.fact == fact) = (known.find? fun k => k.fact == fact).filter fun k => k.counts live := by
+  have first : ∀ e ∈ recount known live, (known.find? fun k => k.fact == e.fact) = some e ∧ e.counts live = true := by
+    intro e he
+    simp only [recount, List.mem_filter, List.mem_filterMap] at he
+    obtain ⟨⟨k, _, found⟩, counts⟩ := he
+    have : e.fact = k.fact := by simpa using List.find?_some found
+    exact ⟨by rw [this]; exact found, counts⟩
+  cases here : (recount known live).find? fun k => k.fact == fact with
+  | some e =>
+    have name : e.fact = fact := by simpa using List.find?_some here
+    have := first e (List.mem_of_find?_eq_some here)
+    rw [name] at this
+    simp [this.1, this.2, Option.filter]
+  | none =>
+    cases found : known.find? fun k => k.fact == fact with
+    | none => rfl
+    | some k =>
+      have name : k.fact = fact := by simpa using List.find?_some found
+      by_cases counts : k.counts live = true
+      · have : k ∈ recount known live := by
+          simp only [recount, List.mem_filter, List.mem_filterMap]
+          exact ⟨⟨k, List.mem_of_find?_eq_some found, by rw [name]; exact found⟩, counts⟩
+        have := List.find?_eq_none.mp here k this
+        simp [name] at this
+      · simp [Option.filter, counts]
+
+theorem recounts_find (known : List Known) (fact : String) : ∀ (counter live : List Known) (fuel : Nat),
+    (∀ fact, live.find? (fun k => k.fact == fact) = alive fuel known fact) →
+    (counter.foldl (fun live _ => recount known live) live).find? (fun k => k.fact == fact) = alive (fuel + counter.length) known fact
+  | [], _, _, h => h fact
+  | _ :: counter, live, fuel, h => by
+    rw [List.foldl_cons, recounts_find known fact counter (recount known live) (fuel + 1) fun fact => by
+      rw [recount_find, alive_succ fuel known live fact fun _ _ i _ => h i.fact]]
+    simp only [List.length_cons]; congr 1; omega
+
+theorem mem_origins {known : List Known} {x : String} {needs : List String} (h : ⟨x, needs⟩ ∈ origins known) :
+    ∃ k, (known.find? fun k => k.fact == x) = some k
+      ∧ needs = (k.inputs.map fun i => i.fact).filter fun fact => known.any fun x => x.fact == fact := by
+  simp only [origins, List.mem_map, List.mem_reverse, Links.mk.injEq] at h
+  obtain ⟨k, mem, rfl, rfl⟩ := h
+  cases found : known.find? fun x => x.fact == k.fact with
+  | none => have := List.find?_eq_none.mp found k mem; simp at this
+  | some e => exact ⟨e, rfl, rfl⟩
+
+theorem origins_mem {known : List Known} {k : Known} (h : k ∈ known) : ∃ needs, ⟨k.fact, needs⟩ ∈ origins known := by
+  simp only [origins, List.mem_map, List.mem_reverse, Links.mk.injEq]
+  exact ⟨_, k, h, rfl, rfl⟩
+
+theorem alive_unknown {known : List Known} {fact : String} (h : (known.find? fun k => k.fact == fact) = none) (fuel : Nat) :
+    alive fuel known fact = none := by
+  cases fuel <;> simp [alive, h]
+
+theorem counting_find (known : List Known) (fact : String) :
+    (counting known).find? (fun k => k.fact == fact) = look known fact := by
+  unfold counting look
+  dsimp only
+  split
+  · rename_i none_left
+    have all := Web.InOrder.fold (σ := List Known) 0 (value := fun fuel x => alive fuel known x)
+      (get := fun live x => live.find? fun k => k.fact == x) (add := addLive known) (start := [])
+      (fun live x y ne => by
+        unfold addLive
+        split
+        · rename_i k found
+          have : k.fact = x := by simpa using List.find?_some found
+          split
+          · rw [List.find?_cons_of_neg]; simp [this, Ne.symm ne]
+          · rfl
+        · rfl)
+      (fun names live x needs sorted mem ready below other fuel enough => by
+        obtain ⟨k, found, rfl⟩ := mem_origins mem
+        have name : k.fact = x := by simpa using List.find?_some found
+        have inputs := alive_succ fuel known live x fun e he i hi => by
+          rw [found] at he; cases he
+          by_cases here : (known.any fun x => x.fact == i.fact) = true
+          · exact below _ (ready _ (List.mem_filter.mpr ⟨List.mem_map.mpr ⟨i, hi, rfl⟩, here⟩)) fuel enough
+          · have : (known.find? fun x => x.fact == i.fact) = none := by
+              rw [List.find?_eq_none]; intro x hx e; exact here (List.any_eq_true.mpr ⟨x, hx, e⟩)
+            rw [alive_unknown this, other]; · rfl
+            intro hn
+            obtain ⟨_, h⟩ := sorted.mem hn
+            obtain ⟨_, h, _⟩ := mem_origins h
+            rw [this] at h; cases h
+        rw [inputs]
+        unfold addLive
+        rw [found]
+        by_cases counts : k.counts live = true
+        · simp [counts, Option.filter, name]
+        · simp only [counts, Option.filter]
+          by_cases old : x ∈ names
+          · have := below x old (fuel + 1) (by omega)
+            rw [inputs, found] at this
+            simpa [counts, Option.filter] using this
+          · simpa using other x old)
+      (origins known).order_sound.1.sorted
+    by_cases here : fact ∈ (origins known).order.names
+    · refine all.1 fact here _ ?_
+      have := (origins known).order_size
+      simp only [origins, List.length_map, List.length_reverse] at this ⊢; omega
+    · have := all.2 fact here
+      refine Eq.trans this (Eq.symm (alive_unknown ?_ _))
+      rw [List.find?_eq_none]
+      intro k hk e
+      obtain ⟨needs, mem⟩ := origins_mem hk
+      exact here (by simpa [show k.fact = fact by simpa using e] using Web.order_all none_left mem)
+  · rw [recount_find, ← alive_succ known.length known _ fact fun _ _ i _ => ?_]
+    have := recounts_find known i.fact known [] 0 fun _ => rfl
+    simpa using this
+
+@[csimp] theorem look_fast : @look = @lookFast := by
+  funext known fact
+  unfold lookFast
+  split
+  · rename_i none_found
+    exact alive_unknown none_found _
+  · rename_i k found
+    split
+    · rename_i empty
+      unfold look alive
+      simp only [found, List.isEmpty_iff.mp empty, List.all_nil, Bool.and_true]
+      cases k.spent <;> rfl
+    · exact (counting_find known fact).symm
+
 /-- What is known about `fact`, or `none` if the user has left it out. -/
 def stated (known : List Known) (fact : String) : Option Known :=
   match look known fact with
@@ -557,6 +737,20 @@ def current (inputs : List Input) (known : List Known) : Bool :=
     match look known i.fact with
     | some k => k.value.data == i.value.data
     | none => false
+
+def currentFast (inputs : List Input) (known : List Known) : Bool :=
+  if inputs.isEmpty then true else
+  let live := counting known
+  inputs.all fun i =>
+    match live.find? fun k => k.fact == i.fact with
+    | some k => k.value.data == i.value.data
+    | none => false
+
+@[csimp] theorem current_fast : @current = @currentFast := by
+  funext inputs known
+  unfold current currentFast
+  simp only [counting_find]
+  cases inputs <;> rfl
 
 /-- Whether none of the inputs has another value now. Inputs that are no longer known don't matter. -/
 def undisturbed (inputs : List Input) (known : List Known) : Bool :=
@@ -616,6 +810,26 @@ def Need.holds (n : Need) (known : List Known) : Bool :=
 def Fact.ready (f : Fact) (known : List Known) : Bool :=
   f.allNeeds.all fun group => group.any fun way => way.all fun n => n.holds known
 
+/-- `Need.holds`, if `live` has everything that is known now. -/
+def Need.holdsIn (n : Need) (live : List Known) : Bool :=
+  match live.find? fun k => k.fact == n.fact with
+  | some k => k.trust.covers n.trust && n.test.passes k.value
+  | none => false
+
+theorem Need.holdsIn_eq (n : Need) (known : List Known) : n.holdsIn (counting known) = n.holds known := by
+  unfold Need.holdsIn Need.holds; rw [counting_find]
+
+def Fact.readyFast (f : Fact) (known : List Known) : Bool :=
+  if f.allNeeds.isEmpty then true else
+  let live := counting known
+  f.allNeeds.all fun group => group.any fun way => way.all fun n => n.holdsIn live
+
+@[csimp] theorem Fact.ready_fast : @Fact.ready = @Fact.readyFast := by
+  funext f known
+  unfold Fact.ready Fact.readyFast
+  simp only [Need.holdsIn_eq]
+  cases f.allNeeds <;> rfl
+
 /-- Removes repeated facts and keeps the first of each. -/
 def distinct (inputs : List Input) : List Input :=
   inputs.foldl (fun all i => if all.any fun x => x.fact == i.fact then all else all ++ [i]) []
@@ -626,6 +840,19 @@ def Fact.gather (f : Fact) (known : List Known) : List Input :=
   distinct (f.allNeeds.flatMap fun group =>
     (group.filter fun way => way.all fun n => n.holds known).flatMap fun way => way.filterMap fun n =>
       (look known n.fact).map fun k => { fact := k.fact, value := k.value, trust := k.trust })
+
+def Fact.gatherFast (f : Fact) (known : List Known) : List Input :=
+  if f.allNeeds.isEmpty then [] else
+  let live := counting known
+  distinct (f.allNeeds.flatMap fun group =>
+    (group.filter fun way => way.all fun n => n.holdsIn live).flatMap fun way => way.filterMap fun n =>
+      (live.find? fun k => k.fact == n.fact).map fun k => { fact := k.fact, value := k.value, trust := k.trust })
+
+@[csimp] theorem Fact.gather_fast : @Fact.gather = @Fact.gatherFast := by
+  funext f known
+  unfold Fact.gather Fact.gatherFast
+  simp only [Need.holdsIn_eq, counting_find]
+  cases f.allNeeds <;> rfl
 
 /-- Whether `inputs` alone meet this need. -/
 def Need.metBy (n : Need) (inputs : List Input) : Bool :=
@@ -650,6 +877,110 @@ def rootsOf (a : Agent) (known : List Known) : Nat → List Input → List Input
     distinct (inputs.flatMap fun i =>
       (if ((a.find i.fact).map fun f => f.open || f.supplied).getD false then [i] else [])
         ++ rootsOf a known fuel (((look known i.fact).map fun k => k.inputs).getD []))
+
+/-- What `rootsOf` gives for these inputs if `found` has what it gives for the inputs of each of them. -/
+def rootsAmong (a : Agent) (found : List (String × List Input)) (inputs : List Input) : List Input :=
+  distinct (inputs.flatMap fun i =>
+    (if ((a.find i.fact).map fun f => f.open || f.supplied).getD false then [i] else [])
+      ++ ((found.find? fun x => x.1 == i.fact).map fun x => x.2).getD [])
+
+def addRoots (a : Agent) (live : List Known) (found : List (String × List Input)) (fact : String) :
+    List (String × List Input) :=
+  (fact, rootsAmong a found (((live.find? fun k => k.fact == fact).map fun k => k.inputs).getD [])) :: found
+
+/-- The roots of everything in `live`, if entries were made from each other in a circle. -/
+def rootsWithin (a : Agent) (live : List Known) : Nat → List (String × List Input)
+  | 0 => []
+  | fuel + 1 =>
+    let found := rootsWithin a live fuel
+    live.map fun k => (k.fact, rootsAmong a found k.inputs)
+
+def rootsOfFast (a : Agent) (known : List Known) (fuel : Nat) (inputs : List Input) : List Input :=
+  if fuel == 0 then [] else
+  let order := (origins known).order
+  let live := counting known
+  if order.left.isEmpty && order.names.length < fuel then
+    rootsAmong a (order.names.foldl (fun found fact => addRoots a live found fact) []) inputs
+  else rootsAmong a (rootsWithin a live (fuel - 1)) inputs
+
+theorem rootsAmong_eq {a : Agent} {known : List Known} {fuel : Nat} {found : List (String × List Input)} {inputs : List Input}
+    (h : ∀ i ∈ inputs, ((found.find? fun x => x.1 == i.fact).map fun x => x.2).getD []
+      = rootsOf a known fuel (((look known i.fact).map fun k => k.inputs).getD [])) :
+    rootsAmong a found inputs = rootsOf a known (fuel + 1) inputs := by
+  unfold rootsAmong; conv => rhs; unfold rootsOf
+  rw [List.flatMap_def, List.flatMap_def, List.map_congr_left fun i hi => by rw [h i hi]]
+
+theorem rootsOf_none (a : Agent) (known : List Known) (fuel : Nat) : rootsOf a known fuel [] = [] := by
+  cases fuel <;> rfl
+
+theorem rootsWithin_eq (a : Agent) (known : List Known) : ∀ (fuel : Nat) (fact : String),
+    (((rootsWithin a (counting known) fuel).find? fun x => x.1 == fact).map fun x => x.2).getD []
+      = rootsOf a known fuel (((look known fact).map fun k => k.inputs).getD [])
+  | 0, _ => rfl
+  | fuel + 1, fact => by
+    unfold rootsWithin
+    rw [← counting_find, List.find?_map]
+    simp only [Function.comp_def, Option.map_map]
+    cases (counting known).find? fun k => k.fact == fact with
+    | none => exact (rootsOf_none a known _).symm
+    | some k => exact rootsAmong_eq fun i _ => rootsWithin_eq a known fuel i.fact
+
+theorem look_first {known : List Known} {fact : String} {k : Known} (h : look known fact = some k) :
+    (known.find? fun k => k.fact == fact) = some k := by
+  unfold look alive at h
+  split at h
+  · cases h
+  · rename_i found
+    split at h
+    · rw [found, h]
+    · cases h
+
+theorem look_unknown {known : List Known} {fact : String} (h : ¬∃ k ∈ known, k.fact = fact) : look known fact = none :=
+  alive_unknown (by rw [List.find?_eq_none]; intro k hk e; exact h ⟨k, hk, by simpa using e⟩) _
+
+@[csimp] theorem rootsOf_fast : @rootsOf = @rootsOfFast := by
+  funext a known fuel inputs
+  unfold rootsOfFast
+  cases fuel with
+  | zero => rfl
+  | succ fuel =>
+    simp only [Nat.add_one_sub_one, Nat.succ_ne_zero, beq_iff_eq, ite_false]
+    split
+    · rename_i h
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      obtain ⟨none_left, enough⟩ := h
+      have all := Web.InOrder.fold 0 (value := fun fuel x => rootsOf a known fuel (((look known x).map fun k => k.inputs).getD []))
+        (get := fun (found : List (String × List Input)) x => ((found.find? fun y => y.1 == x).map fun y => y.2).getD [])
+        (add := addRoots a (counting known)) (start := [])
+        (fun found x y ne => by simp [addRoots, Ne.symm ne])
+        (fun names found x needs sorted mem ready below other fuel enough => by
+          simp only [addRoots, List.find?_cons, beq_self_eq_true, Option.map_some, Option.getD_some, counting_find]
+          refine rootsAmong_eq fun i hi => ?_
+          by_cases here : ∃ k ∈ known, k.fact = i.fact
+          · refine below _ (ready _ ?_) fuel enough
+            obtain ⟨k, found, rfl⟩ := mem_origins mem
+            cases now : look known x with
+            | none => simp [now] at hi
+            | some e =>
+              rw [look_first now] at found; cases found
+              simp only [now, Option.map_some, Option.getD_some] at hi
+              simp only [List.mem_filter, List.mem_map, List.any_eq_true, beq_iff_eq]
+              exact ⟨⟨i, hi, rfl⟩, here⟩
+          · rw [look_unknown here]
+            refine Eq.trans (other _ fun hn => here ?_) (rootsOf_none a known fuel).symm
+            obtain ⟨_, h⟩ := sorted.mem hn
+            obtain ⟨k, h, _⟩ := mem_origins h
+            exact ⟨k, List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩)
+        (origins known).order_sound.1.sorted
+      refine (rootsAmong_eq fun i _ => ?_).symm
+      by_cases here : i.fact ∈ (origins known).order.names
+      · exact all.1 _ here _ (by omega)
+      · refine Eq.trans (all.2 _ here) ?_
+        rw [look_unknown]; · exact (rootsOf_none a known fuel).symm
+        rintro ⟨k, hk, e⟩
+        obtain ⟨needs, mem⟩ := origins_mem hk
+        exact here (e ▸ Web.order_all none_left mem)
+    · exact (rootsAmong_eq fun i _ => rootsWithin_eq a known fuel i.fact).symm
 
 /-! ## Lines -/
 
@@ -680,14 +1011,6 @@ def gist (line : Line) : Line :=
   if split.kept.isEmpty then line else split.kept
 
 /-! ## Quotes -/
-
-namespace Text
-
-/-- Whether `hay` contains `needle`. An empty `needle` is never found. -/
-def has (hay needle : String) : Bool :=
-  !needle.isEmpty && (hay.splitOn needle).length > 1
-
-end Text
 
 /-- Whether the user has said these words, in this order, since turn `first`. The words may be spread over
 several of their turns. This is how the engine checks the quotes in the model's notes. -/

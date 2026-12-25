@@ -490,6 +490,16 @@ def agenda (a : Agent) (s : State) : List Todo :=
   (a.always.flatMap fun w => plan a s w) ++ focus a s
     ++ (s.wants.flatMap fun w => plan a s w).filter Todo.isReady
 
+/-- `focus` makes the same plans. -/
+def agendaFast (a : Agent) (s : State) : List Todo :=
+  let plans := s.wants.map fun w => plan a s w
+  (a.always.flatMap fun w => plan a s w) ++ (plans.find? fun way => !way.any Todo.isStuck).getD []
+    ++ (plans.flatMap fun way => way).filter Todo.isReady
+
+@[csimp] theorem agenda_fast : @agenda = @agendaFast := by
+  funext a s
+  simp [agenda, agendaFast, focus, List.flatMap_map]
+
 /-- The steps for everything in `always` that depends on a `watch` fact. They come before everything else,
 even before results that the user hasn't been told yet. -/
 def pressing (a : Agent) (s : State) : List Todo :=

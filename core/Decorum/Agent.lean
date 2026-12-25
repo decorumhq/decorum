@@ -1,3 +1,5 @@
+import Decorum.Order
+
 /-!
 # What an agent is
 
@@ -446,8 +448,172 @@ def Agent.leads (a : Agent) : Nat → String → String → Bool
   | fuel + 1, name, fact =>
     name == fact || (((a.find name).map fun f => f.needed).getD []).any fun n => a.leads fuel n fact
 
+/-- The names of the facts that this one needs directly. -/
+def Agent.neededBy (a : Agent) (name : String) : List String :=
+  ((a.find name).map fun f => f.needed).getD []
+
+/-- `names` and everything that they need, down to `fuel` levels. `seen` has the levels above. -/
+def Agent.below (a : Agent) : Nat → List String → List String → List String
+  | 0, seen, _ => seen
+  | fuel + 1, seen, names =>
+    if names.isEmpty then seen else
+    let seen := seen ++ names
+    a.below fuel seen (unseen seen (names.flatMap fun n => a.neededBy n))
+
+def Agent.leadsFast (a : Agent) (fuel : Nat) (name fact : String) : Bool :=
+  (a.below fuel [] [name]).contains fact
+
+theorem Agent.leads_succ {a : Agent} {fuel : Nat} {name fact : String} :
+    a.leads (fuel + 1) name fact = true ↔ name = fact ∨ ∃ n ∈ a.neededBy name, a.leads fuel n fact = true := by
+  simp [Agent.leads, Agent.neededBy]
+
+theorem Agent.leads_more {a : Agent} {fact : String} : ∀ {fuel : Nat} {name : String},
+    a.leads fuel name fact = true → a.leads (fuel + 1) name fact = true
+  | 0, _, h => by simp [Agent.leads] at h
+  | fuel + 1, _, h => by
+    rw [Agent.leads_succ] at h ⊢
+    exact h.imp id fun ⟨n, hn, h⟩ => ⟨n, hn, Agent.leads_more h⟩
+
+/-- What a name that was seen leads to has been seen as well, or something in the next level leads to it. -/
+theorem Agent.leads_seen {a : Agent} {fact : String} {seen next : List String}
+    (closed : ∀ m ∈ seen, ∀ n ∈ a.neededBy m, n ∈ seen ∨ n ∈ next) : ∀ {fuel : Nat} {m : String}, m ∈ seen →
+    a.leads fuel m fact = true → fact ∈ seen ∨ ∃ n ∈ next, a.leads fuel n fact = true
+  | 0, _, _, h => by simp [Agent.leads] at h
+  | fuel + 1, m, hm, h => by
+    rcases Agent.leads_succ.mp h with rfl | ⟨n, hn, h⟩
+    · exact .inl hm
+    · rcases closed m hm n hn with hn | hn
+      · exact (Agent.leads_seen closed hn h).imp id fun ⟨n, hn, h⟩ => ⟨n, hn, Agent.leads_more h⟩
+      · exact .inr ⟨n, hn, Agent.leads_more h⟩
+
+theorem Agent.mem_below {a : Agent} {fact : String} : ∀ {fuel : Nat} {seen names : List String},
+    (∀ m ∈ seen, ∀ n ∈ a.neededBy m, n ∈ seen ∨ n ∈ names) →
+    (fact ∈ a.below fuel seen names ↔ fact ∈ seen ∨ ∃ n ∈ names, a.leads fuel n fact = true)
+  | 0, _, _, _ => by simp [Agent.below, Agent.leads]
+  | fuel + 1, seen, names, closed => by
+    unfold Agent.below
+    split
+    · rename_i empty; simp [List.isEmpty_iff.mp empty]
+    · have next : ∀ m ∈ seen ++ names, ∀ n ∈ a.neededBy m,
+          n ∈ seen ++ names ∨ n ∈ unseen (seen ++ names) (names.flatMap fun n => a.neededBy n) := by
+        intro m hm n hn
+        by_cases old : n ∈ seen ++ names
+        · exact .inl old
+        · refine .inr (mem_unseen.mpr ⟨?_, old⟩)
+          rcases List.mem_append.mp hm with hm | hm
+          · exact absurd (List.mem_append.mpr (closed m hm n hn)) old
+          · exact List.mem_flatMap.mpr ⟨m, hm, hn⟩
+      rw [Agent.mem_below next]
+      simp only [mem_unseen, List.mem_flatMap, List.mem_append, Agent.leads_succ]
+      constructor
+      · rintro ((h | h) | ⟨n, ⟨⟨m, hm, hn⟩, _⟩, h⟩)
+        · exact .inl h
+        · exact .inr ⟨fact, h, .inl rfl⟩
+        · exact .inr ⟨m, hm, .inr ⟨n, hn, h⟩⟩
+      · rintro (h | ⟨m, hm, rfl | ⟨n, hn, h⟩⟩)
+        · exact .inl (.inl h)
+        · exact .inl (.inr hm)
+        · rcases next m (List.mem_append.mpr (.inr hm)) n hn with old | new
+          · simpa [mem_unseen, List.mem_flatMap] using Agent.leads_seen next old h
+          · exact .inr ⟨n, by simpa [mem_unseen, List.mem_flatMap] using new, h⟩
+
+@[csimp] theorem Agent.leads_fast : @Agent.leads = @Agent.leadsFast := by
+  funext a fuel name fact
+  rw [Bool.eq_iff_iff, Agent.leadsFast, List.contains_iff_mem, Agent.mem_below (by simp)]
+  simp
+
 /-- A depth that is enough to reach every fact, because `needs` has no cycles. -/
 def Agent.depth (a : Agent) : Nat := a.facts.length + 1
+
+/-- What each fact needs. Needs that don't exist are left out. -/
+def Agent.web (a : Agent) : Web :=
+  a.facts.map fun f => { name := f.name, needs := (a.neededBy f.name).filter fun n => (a.find n).isSome }
+
+/-- Whether `name` is `fact`, or `fact` is in the list that `found` has for `name`. -/
+def lists (found : List (String × List String)) (name fact : String) : Bool :=
+  name == fact || (((found.find? fun x => x.1 == name).map fun x => x.2).getD []).contains fact
+
+/-- Finds out for every name which of `facts` it leads to. That's faster than calling `leads` for each of them. -/
+def Agent.reach (a : Agent) (facts : List String) : List (String × List String) :=
+  let order := a.web.order
+  if order.left.isEmpty then
+    order.names.foldl (fun found name =>
+      let needs := a.neededBy name
+      (name, facts.filter fun fact => needs.any fun n => lists found n fact) :: found) []
+  else a.facts.map fun f => (f.name, facts.filter fun fact => a.leads a.depth f.name fact)
+
+theorem Agent.find_some {a : Agent} {name : String} {f : Fact} (h : a.find name = some f) : f ∈ a.facts ∧ f.name = name :=
+  ⟨List.mem_of_find?_eq_some h, by simpa using List.find?_some h⟩
+
+theorem Agent.neededBy_none {a : Agent} {name : String} (h : a.find name = none) : a.neededBy name = [] := by
+  simp [Agent.neededBy, h]
+
+theorem Agent.mem_web {a : Agent} {name : String} {needs : List String} (h : ⟨name, needs⟩ ∈ a.web) :
+    (a.find name).isSome = true ∧ needs = (a.neededBy name).filter fun n => (a.find n).isSome := by
+  simp only [Agent.web, List.mem_map, Links.mk.injEq] at h
+  obtain ⟨f, mem, rfl, rfl⟩ := h
+  refine ⟨?_, rfl⟩
+  rw [Agent.find, List.find?_isSome]
+  exact ⟨f, mem, by simp⟩
+
+theorem Agent.web_mem {a : Agent} {name : String} {f : Fact} (h : a.find name = some f) : ∃ needs, ⟨name, needs⟩ ∈ a.web := by
+  simp only [Agent.web, List.mem_map, Links.mk.injEq]
+  exact ⟨_, f, (Agent.find_some h).1, (Agent.find_some h).2, rfl⟩
+
+theorem Agent.leads_unknown {a : Agent} {name : String} (h : a.find name = none) (fuel : Nat) (fact : String) :
+    a.leads (fuel + 1) name fact = (name == fact) := by
+  simp [Agent.leads, h]
+
+theorem Agent.reach_eq {a : Agent} {facts : List String} {fact : String} (mem : fact ∈ facts) (name : String) :
+    lists (a.reach facts) name fact = a.leads a.depth name fact := by
+  unfold Agent.reach Agent.depth
+  dsimp only
+  split
+  · rename_i none_left
+    have all := Web.InOrder.fold 1 (value := fun fuel x => a.leads fuel x fact) (get := fun found x => lists found x fact)
+      (add := fun found x => (x, facts.filter fun fact => (a.neededBy x).any fun n => lists found n fact) :: found) (start := [])
+      (fun found x y ne => by simp [lists, Ne.symm ne])
+      (fun names found x needs sorted inWeb ready below other fuel enough => by
+        have next : (a.neededBy x).any (fun n => lists found n fact) = (a.neededBy x).any fun n => a.leads fuel n fact := by
+          rw [Bool.eq_iff_iff]; simp only [List.any_eq_true]
+          have each : ∀ n ∈ a.neededBy x, lists found n fact = a.leads fuel n fact := by
+            intro n hn
+            cases known : a.find n with
+            | some f =>
+              refine below n (ready n ?_) fuel enough
+              rw [(Agent.mem_web inWeb).2]; exact List.mem_filter.mpr ⟨hn, by simp [known]⟩
+            | none =>
+              obtain ⟨fuel, rfl⟩ : ∃ m, fuel = m + 1 := ⟨fuel - 1, by omega⟩
+              rw [Agent.leads_unknown known, other]; · simp [lists]
+              intro hn; obtain ⟨_, h⟩ := sorted.mem hn
+              simpa [known] using (Agent.mem_web h).1
+          constructor <;> rintro ⟨n, hn, h⟩ <;> exact ⟨n, hn, by simpa [each n hn] using h⟩
+        have : a.leads (fuel + 1) x fact = (x == fact || (a.neededBy x).any fun n => a.leads fuel n fact) := rfl
+        rw [this, ← next]
+        simp only [lists, List.find?_cons, beq_self_eq_true, Option.map_some, Option.getD_some]
+        congr 1
+        rw [Bool.eq_iff_iff, List.contains_iff_mem, List.mem_filter]
+        exact ⟨fun h => h.2, fun h => ⟨mem, h⟩⟩)
+      a.web.order_sound.1.sorted
+    by_cases here : name ∈ a.web.order.names
+    · refine all.1 name here _ ?_
+      have := a.web.order_size
+      simp only [Agent.web, List.length_map] at this ⊢; omega
+    · refine Eq.trans (all.2 name here) ?_
+      cases known : a.find name with
+      | none => rw [Agent.leads_unknown known]; simp [lists]
+      | some f => obtain ⟨_, h⟩ := Agent.web_mem known; exact absurd (Web.order_all none_left h) here
+  · unfold lists
+    rw [List.find?_map]
+    simp only [Function.comp_def]
+    cases known : a.facts.find? fun f => f.name == name with
+    | none => rw [Agent.leads_unknown known]; simp
+    | some f =>
+      have e : f.name = name := (Agent.find_some known).2
+      simp only [Option.map_some, Option.getD_some, e]
+      rw [Bool.eq_iff_iff]
+      simp only [Bool.or_eq_true, List.contains_iff_mem, List.mem_filter, beq_iff_eq]
+      exact ⟨fun h => h.elim (fun h => Agent.leads_succ.mpr (.inl h)) (·.2), fun h => .inr ⟨mem, h⟩⟩
 
 /-- Everything in `always` that depends on a `watch` fact. -/
 def Agent.alerts (a : Agent) : List String :=
